@@ -42,10 +42,46 @@ For each of these, propose options and wait for a decision.
 - Island connectivity
 - Proximity score
 
+## Data on disk
+
+We both download the same Zenodo record, so our files are identical. Suraj downloaded and checked it on 2026-10-10.
+
+- **Record**: HER2match dataset, <https://zenodo.org/records/15797050>, DOI 10.5281/zenodo.15797050, published 2025-07-09, CC BY-NC-SA 4.0.
+- **Where**: `data/her2match/` in the repo. `data/` is in `.gitignore`, so nothing under it is committed and each of us downloads it.
+- **Not downloaded**: the whole slides, `HE_slides.zip` (21.94 GB) and `IHC_slides.zip` (15.54 GB).
+
+| File | Bytes | MD5 |
+|---|---|---|
+| `tiles.zip` | 7,448,464,343 | `bd476ae775fe2986972090c570abdeb7` |
+| `HER2match_scores.csv` | 273 | `4ac9e1419990e8c17e793ed382d54ed0` |
+
+To get the same files, from the repo root (on Linux use `md5sum` in place of `md5`):
+
+```bash
+mkdir -p data/her2match && cd data/her2match
+curl -L -C - -o tiles.zip "https://zenodo.org/api/records/15797050/files/tiles.zip/content"
+curl -L -o HER2match_scores.csv "https://zenodo.org/api/records/15797050/files/HER2match_scores.csv/content"
+md5 tiles.zip HER2match_scores.csv
+mkdir tiles && unzip -q tiles.zip -x '__MACOSX/*' -d tiles
+```
+
+Zenodo served about 0.7 MB/s per connection, so allow a few hours. `-C -` resumes a broken download.
+
+After unzip you should see what Suraj saw:
+
+- Layout `data/her2match/tiles/{HE,IHC}/{train,val,test}/wsiNNN_idN_xN_yN.jpg`, 14 GB with the zip kept.
+- 21,172 H&E and 21,172 IHC tiles, every one paired by filename: train 11,610, val 3,582, test 5,980.
+- 17 slides, none in more than one split. Tiles per slide range from 180 to 4,191.
+- Every x and y in a filename is a multiple of 1024. One pair opened: both 1024 by 1024 px.
+- Scores file: semicolon-delimited with a BOM, score column headed `HER score`, and one row says `train` where the others say `training`. Counts: 0 in 6 cases, 1+ in 4, 2+ in 3, 3+ in 4.
+
+The `train`, `val` and `test` folders are the record's own split (6, 6 and 5 cases). Whether we use that split is still an open decision.
+
 ## Changes since the plan
 
 Add a dated line here whenever something in the plan PDF stops being true.
 
+- 2026-10-10: HER2match tiles and scores are downloaded and checked; see "Data on disk". Tile filenames carry the slide number and x, y, which answers the plan's "not yet checked" item on coordinates. Stitching maps across tiles is not tested yet.
 - 2026-10-10: Tuhin has agreed to the project. The plan's "who does what" row and its one-person fallback are out of date.
 - 2026-10-10: UNI2-h access is granted on Suraj's Hugging Face account, so the week 1 "UNI access requested" milestone is already met.
 - 2026-10-10: The proposal now carries both Stanford emails, so the "SUNet IDs" row is closed.
