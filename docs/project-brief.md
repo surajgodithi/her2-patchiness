@@ -37,7 +37,7 @@ Suraj decides these. Ask before acting on any of them.
 
 - 448 px versus 224 px input, tested on the official split. The 224 px arm runs at 1.0 micron per pixel so it keeps the 14 by 14 squares.
 - Which GPU, and where we run.
-- File and experiment naming.
+- Experiment naming. Code file naming is settled; see "Code and labels".
 - How "by case" is applied in training: equal sampling per case, or loss weights.
 - Error bars without folds: repeated seeds, or resampling the test cases.
 - Tile edges: on the first baseline, compare error on the outer ring of squares with the interior, then decide whether the input or the tiling needs to change.
@@ -83,6 +83,18 @@ After unzip you should see what Suraj saw:
 - Scores file: semicolon-delimited with a BOM, score column headed `HER score`, and one row says `train` where the others say `training`. Counts: 0 in 6 cases, 1+ in 4, 2+ in 3, 3+ in 4.
 
 The `train`, `val` and `test` folders are the record's own split (6, 6 and 5 cases). We use that split, and every HER2 score appears in each of the three sets. Tiles do not overlap: positions are 1024 px apart and each tile is 1024 px wide.
+
+## Code and labels
+
+Code is in the `her2patch` package, with `scripts/` and `tests/` beside it. The environment is managed with uv (Python 3.11, numpy and Pillow, versions locked in `uv.lock`). From the repo root:
+
+```bash
+uv sync
+uv run python -m unittest
+uv run python -m scripts.build_labels
+```
+
+The last command writes one file per slide to `data/her2match/labels/` (15 MB, under two minutes on Suraj's Mac). It should report 21,172 tiles, 21,151 kept and 21 dropped.
 
 ## Changes since the plan
 

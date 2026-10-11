@@ -7,8 +7,9 @@ Go through the open questions blocking week 1 with Suraj and Tuhin, and look at 
 ## What changed (files and why)
 
 - `docs/project-brief.md`: updated on Suraj's "go" with the decisions below (target, tissue mask, tumor, evaluation, splits, open decisions, data on disk, changes since the plan). The grid units are now called "squares". The seven loss and metric definitions moved from "Open definitions" into the fixed design.
-- This note.
-- No code in the repo. The look used throwaway scripts outside the repo.
+- `her2patch/labels.py`, `scripts/build_labels.py`, `tests/test_labels.py`: new. DAB per square, tissue mask and the 40-square rule, as fixed in the brief.
+- `pyproject.toml`, `uv.lock`, `.python-version`, `.gitignore`: uv environment with numpy and Pillow.
+- This note. The first look at tiles used throwaway scripts outside the repo.
 
 ## Commands run and results
 
@@ -20,6 +21,8 @@ Go through the open questions blocking week 1 with Suraj and Tuhin, and look at 
   - Tiles under 40 tissue squares: 1 of 510 at 0.03 or 0.05 (a fat tile), 7 at 0.10.
   - DAB with fixed Ruifrok and Johnston vectors follows the brown stain by eye. Mean DAB per tissue square: about 0.005 to 0.03 for every 0, 1+ and 2+ slide; 0.25 to 0.40 for three 3+ slides; 0.030 for the fourth 3+ slide (wsi005).
 - HER2match paper (arXiv:2506.18484), read through a fetch summary, not line by line: H&E and IHC are the same section restained; mostly-tumor regions were selected by hand before tiling; no tumor masks are provided.
+- `uv run python -m unittest`: 10 tests pass.
+- `uv run python -m scripts.build_labels`: 21,172 tiles in 1 min 46 s; 21,151 kept, 21 dropped. Mean DAB on tissue squares per slide: 0.005 to 0.021 for 0, 1+ and 2+ slides; 0.27, 0.28 and 0.40 for three 3+ slides; 0.035 for wsi005. The 510 sampled tiles match the first look (DAB within 1e-7, no tissue square differs).
 - Not run: registration check between H&E and IHC, any model, any metric.
 
 ## Decisions made
@@ -35,6 +38,7 @@ Approved by Suraj, with Tuhin present:
 - The score floor is train-only mean DAB per HER2 score (one train case each for 1+ and 2+).
 - Tissue mask comes from the H&E image. A square is tissue if at least half its pixels pass the pixel rule, otherwise glass. Tiles with fewer than 40 tissue squares are dropped.
 - Definitions (now in the brief): L1 on the two spatial loss terms; window of 5 squares with 3 as a check; Moran neighborhood queen, row-standardized, tissue squares only; flat maps judged from the real map, Moran term dropped there, small epsilon kept; strong staining threshold fixed; islands use 8 neighbors and a minimum of 2 squares; proximity is the share of weak squares within 2 squares of a strong one.
+- Code: package `her2patch` with `scripts/` and `tests/`; uv with numpy and Pillow only; tests use the built-in unittest.
 - Tile edges: no design change now. First compare error on the outer ring of squares with the interior on the first baseline.
 
 ## Open questions
@@ -43,12 +47,14 @@ Approved by Suraj, with Tuhin present:
 - The numbers for "flat" and "strong", to be proposed from the label distribution.
 - How "by case" is applied in training (equal sampling per case, or loss weights).
 - Most 0, 1+ and 2+ maps are near zero and nearly flat, so the flat maps rule and the strong staining threshold now matter for most of the data. Test has one 3+ case.
-- wsi005 is scored 3+ but its sampled tiles are weakly stained on average. Not investigated.
+- wsi005 is scored 3+ but is weakly stained on average over all its tiles (0.035). Not investigated.
+- Label details Claude chose to match the first look, not confirmed one by one: negative DAB is clipped to 0, each square averages all its pixels, and the mask is computed at full resolution.
 - Error bars without folds (seeds, or resampling test cases).
 - Still open from the last note: 448 versus 224 px, GPU, naming, hematoxylin floor details, patchiness error reporting, Kapil et al. Methods check, LoRA line, stale plan lines.
 
 ## Next steps
 
-1. Plan the week 1 label code (DAB deconvolution, tissue mask, 14 by 14 targets) and wait for "go".
+1. Tuhin runs `uv sync` and builds the labels; his counts should match the brief.
 2. From the label distribution, propose the flat map cutoff, the epsilon and the strong staining cutoff.
+3. Rest of week 1: the three floors and the data loader.
 3. Check H&E to IHC registration on a few tiles.
