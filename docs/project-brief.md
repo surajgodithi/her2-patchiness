@@ -15,32 +15,39 @@ We predict a HER2 stain map from an H&E image of breast tumor tissue (virtual st
 These change only with explicit approval. If one looks wrong, say so and explain, and leave it as it is.
 
 - **Data**: only the public HER2match dataset from Zenodo (17 cases, registered H&E and HER2 IHC tile pairs, CC BY-NC-SA 4.0). No restricted or lab data, no other datasets.
-- **Target**: the DAB channel from color deconvolution of the central 896 px of each 1024 px IHC tile (matching the 448 px H&E crop), averaged over 16 micron cells. The model output is this 14 by 14 grid, not a pixel map.
+- **Target**: the DAB channel from color deconvolution of the central 896 px of each 1024 px IHC tile (matching the 448 px H&E crop), averaged over 16 micron squares. The stain vectors are the fixed Ruifrok and Johnston vectors, the same for all cases, and DAB is stored as plain optical density (log base 10). The model output is this 14 by 14 grid of squares, not a pixel map.
+- **Tissue mask**: taken from the H&E image. A pixel is tissue if its optical density (mean of R, G and B, log base 10) is above 0.03. A square is tissue if at least half its pixels are; otherwise it is glass and is not scored. Tiles with fewer than 40 tissue squares are dropped.
+- **Tumor**: no tumor versus non-tumor step. The target is the stain map over all tissue squares, and the report says so. A pretrained tumor detector is a backup plan only, if predictions do not look as expected.
 - **Models**: a fine-tuned ImageNet ResNet U-Net, a frozen ImageNet ResNet, and a frozen pathology ViT (UNI2-h, with Phikon-v2 as the fallback). Each gets a decoder of the same design and similar size. The best baseline encoder is then retrained with the patchiness loss. LoRA fine-tuning of a pathology model is a stretch goal.
 - **Loss**: MSE plus a term on local Moran's I plus a term on local mean and variance. The weights are set on validation cases.
-- **Evaluation**: held-out patchiness error is the headline. Models must also beat three floors: fold-mean DAB per HER2 score, true case-mean DAB, and DAB predicted from local hematoxylin density alone. The proximity score is our adaptation of the Kapil et al. score, not their exact definition.
-- **Splits**: by case, never by tile. Folds are stratified by HER2 score.
+- **Definitions** for the loss and metrics, decided 2026-10-10:
+  - Loss norm: L1 on the Moran's I term and on the local mean and variance term. The per-square term stays MSE.
+  - Window size: 5 squares for local mean and variance, with 3 as a check.
+  - Moran neighborhood: queen, row-standardized, over tissue squares only.
+  - Flat maps: flatness is judged from the real map. Where the real map is flat the Moran term is dropped; elsewhere a small epsilon stays in the denominator.
+  - Strong staining threshold: one fixed DAB cutoff for all cases.
+  - Islands: 8-neighbor connectivity, with a minimum size of 2 squares.
+  - Proximity score: the share of weak squares within 2 squares of a strong one, counting diagonals. Weak means any tissue square below the strong threshold. A tile with no strong squares scores 0. Radii of 1 and 3 are checks.
+- **Evaluation**: held-out patchiness error is the headline. Models must also beat three floors: train-mean DAB per HER2 score, true case-mean DAB, and DAB predicted from local hematoxylin density alone. Metrics are computed per case, then averaged over cases. The proximity score is our adaptation of the Kapil et al. score, not their exact definition.
+- **Splits**: by case, never by tile. We use the official HER2match split (6 train, 6 val and 5 test cases). The final model trains on train only, and the loss weights are set on val. Cases are weighted equally in training and in the metrics.
 
 ## Open decisions
 
 Suraj decides these. Ask before acting on any of them.
 
-- 448 px versus 224 px input, tested on one fold. The 224 px arm runs at 1.0 micron per pixel so it keeps 14 cells.
-- The official HER2match train, val, test split versus our own four folds.
+- 448 px versus 224 px input, tested on the official split. The 224 px arm runs at 1.0 micron per pixel so it keeps the 14 by 14 squares.
 - Which GPU, and where we run.
 - File and experiment naming.
+- How "by case" is applied in training: equal sampling per case, or loss weights.
+- Error bars without folds: repeated seeds, or resampling the test cases.
+- Tile edges: on the first baseline, compare error on the outer ring of squares with the interior, then decide whether the input or the tiling needs to change.
 
 ## Open definitions
 
 For each of these, propose options and wait for a decision.
 
-- Loss norm
-- Window size
-- Moran neighborhood
-- Flat maps
-- Strong staining threshold
-- Island connectivity
-- Proximity score
+- The cutoff below which a real map counts as flat, and the epsilon in Moran's I
+- The fixed DAB cutoff for strong staining
 
 ## Data on disk
 
@@ -75,7 +82,7 @@ After unzip you should see what Suraj saw:
 - Every x and y in a filename is a multiple of 1024. One pair opened: both 1024 by 1024 px.
 - Scores file: semicolon-delimited with a BOM, score column headed `HER score`, and one row says `train` where the others say `training`. Counts: 0 in 6 cases, 1+ in 4, 2+ in 3, 3+ in 4.
 
-The `train`, `val` and `test` folders are the record's own split (6, 6 and 5 cases). Whether we use that split is still an open decision.
+The `train`, `val` and `test` folders are the record's own split (6, 6 and 5 cases). We use that split, and every HER2 score appears in each of the three sets. Tiles do not overlap: positions are 1024 px apart and each tile is 1024 px wide.
 
 ## Changes since the plan
 
@@ -85,6 +92,8 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-10-10: Tuhin has agreed to the project. The plan's "who does what" row and its one-person fallback are out of date.
 - 2026-10-10: UNI2-h access is granted on Suraj's Hugging Face account, so the week 1 "UNI access requested" milestone is already met.
 - 2026-10-10: The proposal now carries both Stanford emails, so the "SUNet IDs" row is closed.
+- 2026-10-10: The plan's four folds are replaced by the official HER2match split, so the fold-mean floor is now a train-mean floor.
+- 2026-10-10: The seven definitions the plan lists as open are decided; see "Definitions" under "Fixed design". For flat maps we chose a third option the plan does not list.
 
 ## Working rules
 
