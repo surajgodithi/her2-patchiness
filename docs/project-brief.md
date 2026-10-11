@@ -106,6 +106,7 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-10-10: The proposal now carries both Stanford emails, so the "SUNet IDs" row is closed.
 - 2026-10-10: The plan's four folds are replaced by the official HER2match split, so the fold-mean floor is now a train-mean floor.
 - 2026-10-10: The seven definitions the plan lists as open are decided; see "Definitions" under "Fixed design". For flat maps we chose a third option the plan does not list.
+- 2026-10-10: The week 1 labels are built; see "Code and labels". The plan's "make the folds" step is dropped. The three floors and the data loader are still to do.
 
 ## Working rules
 

@@ -1,8 +1,8 @@
-# 2026-10-10: split, tissue mask and floor decisions; first look at tiles
+# 2026-10-10: decisions with Tuhin, first look at tiles, label code
 
 ## Goal
 
-Go through the open questions blocking week 1 with Suraj and Tuhin, and look at real tiles before fixing the tissue threshold.
+Go through the open questions blocking week 1 with Suraj and Tuhin, look at real tiles before fixing the tissue threshold, then build the week 1 labels.
 
 ## What changed (files and why)
 
@@ -23,7 +23,8 @@ Go through the open questions blocking week 1 with Suraj and Tuhin, and look at 
 - HER2match paper (arXiv:2506.18484), read through a fetch summary, not line by line: H&E and IHC are the same section restained; mostly-tumor regions were selected by hand before tiling; no tumor masks are provided.
 - `uv run python -m unittest`: 10 tests pass.
 - `uv run python -m scripts.build_labels`: 21,172 tiles in 1 min 46 s; 21,151 kept, 21 dropped. Mean DAB on tissue squares per slide: 0.005 to 0.021 for 0, 1+ and 2+ slides; 0.27, 0.28 and 0.40 for three 3+ slides; 0.035 for wsi005. The 510 sampled tiles match the first look (DAB within 1e-7, no tissue square differs).
-- Not run: registration check between H&E and IHC, any model, any metric.
+- Commits `28c14fa` (decisions) and `6bf7a42` (label code) pushed to `origin/main`, then this note's final update.
+- Not run: registration check between H&E and IHC, any model, any metric, the floors, the data loader.
 
 ## Decisions made
 
@@ -50,11 +51,11 @@ Approved by Suraj, with Tuhin present:
 - wsi005 is scored 3+ but is weakly stained on average over all its tiles (0.035). Not investigated.
 - Label details Claude chose to match the first look, not confirmed one by one: negative DAB is clipped to 0, each square averages all its pixels, and the mask is computed at full resolution.
 - Error bars without folds (seeds, or resampling test cases).
-- Still open from the last note: 448 versus 224 px, GPU, naming, hematoxylin floor details, patchiness error reporting, Kapil et al. Methods check, LoRA line, stale plan lines.
+- Still open from the last note: 448 versus 224 px, GPU, experiment naming, hematoxylin floor details, patchiness error reporting, Kapil et al. Methods check, LoRA line, stale plan lines.
 
 ## Next steps
 
 1. Tuhin runs `uv sync` and builds the labels; his counts should match the brief.
 2. From the label distribution, propose the flat map cutoff, the epsilon and the strong staining cutoff.
 3. Rest of week 1: the three floors and the data loader.
-3. Check H&E to IHC registration on a few tiles.
+4. Check H&E to IHC registration on a few tiles, and look at why wsi005 is weakly stained.
