@@ -43,6 +43,7 @@ Suraj decides these. Ask before acting on any of them.
 - How "by case" is applied in training: equal sampling per case, or loss weights.
 - Error bars without folds: repeated seeds, or resampling the test cases.
 - Tile edges: on the first baseline, compare error on the outer ring of squares with the interior, then decide whether the input or the tiling needs to change.
+- Which metric "models must beat the floors" refers to: patchiness error, MSE, or both. The two score floors know the HER2 score, so they may be hard to beat on MSE.
 
 ## Open definitions
 
