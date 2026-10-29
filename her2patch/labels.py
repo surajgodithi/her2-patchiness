@@ -17,6 +17,9 @@ MIN_TISSUE_SQUARES = 40
 # Ruifrok and Johnston stain vectors; rows are hematoxylin, eosin and DAB.
 RGB_FROM_HED = np.array([[0.65, 0.70, 0.29], [0.07, 0.99, 0.11], [0.27, 0.57, 0.78]])
 HED_FROM_RGB = np.linalg.inv(RGB_FROM_HED)
+# H&E slides carry no DAB, so hematoxylin there is unmixed against hematoxylin
+# and eosin only, by least squares. Columns are hematoxylin and eosin.
+HE_FROM_RGB = np.linalg.pinv(RGB_FROM_HED[:2])
 
 
 def optical_density(rgb):
@@ -40,13 +43,26 @@ def per_square(pixel_map):
     return pixel_map.reshape(GRID, SQUARE_PX, GRID, SQUARE_PX).mean(axis=(1, 3))
 
 
+def stain_map(tile, to_stain):
+    """Mean optical density per square of one stain, as float32.
+
+    to_stain is the unmixing column for that stain, e.g. HED_FROM_RGB[:, 2] for DAB.
+    Negative values from unmixing are clipped to 0 before averaging.
+    """
+    od = optical_density(central_crop(tile))
+    # Written out per channel: matmul on Apple's BLAS raises spurious warnings.
+    density = od[..., 0] * to_stain[0] + od[..., 1] * to_stain[1] + od[..., 2] * to_stain[2]
+    return per_square(np.maximum(density, 0.0)).astype(np.float32)
+
+
 def dab_map(ihc_tile):
     """Mean DAB optical density per square of an IHC tile, as float32."""
-    od = optical_density(central_crop(ihc_tile))
-    # Written out per channel: matmul on Apple's BLAS raises spurious warnings.
-    to_dab = HED_FROM_RGB[:, 2]
-    dab = od[..., 0] * to_dab[0] + od[..., 1] * to_dab[1] + od[..., 2] * to_dab[2]
-    return per_square(np.maximum(dab, 0.0)).astype(np.float32)
+    return stain_map(ihc_tile, HED_FROM_RGB[:, 2])
+
+
+def hema_map(he_tile):
+    """Mean hematoxylin optical density per square of an H&E tile, as float32."""
+    return stain_map(he_tile, HE_FROM_RGB[:, 0])
 
 
 def tissue_mask(he_tile):

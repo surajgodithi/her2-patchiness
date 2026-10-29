@@ -7,7 +7,8 @@ Run from the repo root:
 Writes one npz per slide to data/her2match/labels/. Each file holds, for the
 slide's n tiles in filename order:
 
-    dab      float32 (n, 14, 14)  mean DAB optical density per square
+    dab      float32 (n, 14, 14)  mean DAB optical density per square, from the IHC tile
+    hema     float32 (n, 14, 14)  mean hematoxylin optical density per square, from the H&E tile
     tissue   bool    (n, 14, 14)  True where the square is tissue
     keep     bool    (n,)         True where the tile has at least 40 tissue squares
     name     str     (n,)         tile filename
@@ -24,7 +25,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from her2patch.labels import dab_map, keep_tile, tissue_mask
+from her2patch.labels import dab_map, hema_map, keep_tile, tissue_mask
 
 TILE_NAME = re.compile(r"wsi(\d+)_id\d+_x(\d+)_y(\d+)\.jpg$")
 SPLITS = ("train", "val", "test")
@@ -36,7 +37,8 @@ def read_rgb(path):
 
 def label_pair(paths):
     he_path, ihc_path = paths
-    return dab_map(read_rgb(ihc_path)), tissue_mask(read_rgb(he_path))
+    he = read_rgb(he_path)
+    return dab_map(read_rgb(ihc_path)), hema_map(he), tissue_mask(he)
 
 
 def tiles_by_slide(tiles_dir):
@@ -66,18 +68,22 @@ def main():
 
     slides = tiles_by_slide(args.tiles)
     args.out.mkdir(parents=True, exist_ok=True)
-    print("slide  split  tiles  kept  dropped  tissue squares per kept tile  mean DAB on tissue")
+    print(
+        "slide  split  tiles  kept  dropped  tissue squares per kept tile"
+        "  mean DAB on tissue  mean hematoxylin on tissue"
+    )
     total = kept = 0
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         for slide in sorted(slides):
             split, names = slides[slide]
             pairs = [(args.tiles / "HE" / split / n, args.tiles / "IHC" / split / n) for n in names]
-            dab, tissue = map(np.stack, zip(*pool.map(label_pair, pairs, chunksize=16)))
+            dab, hema, tissue = map(np.stack, zip(*pool.map(label_pair, pairs, chunksize=16)))
             keep = np.array([keep_tile(mask) for mask in tissue])
             positions = np.array([TILE_NAME.match(n).groups()[1:] for n in names], dtype=np.int64)
             np.savez_compressed(
                 args.out / f"wsi{slide:03d}.npz",
                 dab=dab,
+                hema=hema,
                 tissue=tissue,
                 keep=keep,
                 name=np.array(names),
@@ -89,7 +95,8 @@ def main():
             kept += int(keep.sum())
             print(
                 f"wsi{slide:03d}  {split:5}  {len(names):5d}  {keep.sum():4d}  {(~keep).sum():7d}"
-                f"  {tissue[keep].sum(axis=(1, 2)).mean():28.1f}  {dab[keep][tissue[keep]].mean():18.4f}",
+                f"  {tissue[keep].sum(axis=(1, 2)).mean():28.1f}  {dab[keep][tissue[keep]].mean():18.4f}"
+                f"  {hema[keep][tissue[keep]].mean():26.4f}",
                 flush=True,
             )
     print(f"total  {total} tiles, {kept} kept, {total - kept} dropped")
