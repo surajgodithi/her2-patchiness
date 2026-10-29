@@ -10,6 +10,7 @@ from her2patch.labels import (
     SQUARE_PX,
     TILE_PX,
     dab_map,
+    hema_map,
     keep_tile,
     tissue_mask,
 )
@@ -63,6 +64,45 @@ class DabMapTest(unittest.TestCase):
     def test_wrong_tile_size_is_rejected(self):
         with self.assertRaises(ValueError):
             dab_map(np.full((512, 512, 3), 255, dtype=np.uint8))
+
+
+class HemaMapTest(unittest.TestCase):
+    def test_white_tile_has_no_hematoxylin(self):
+        hema = hema_map(white_tile())
+        self.assertEqual(hema.shape, (GRID, GRID))
+        self.assertEqual(hema.dtype, np.float32)
+        self.assertTrue((hema == 0).all())
+
+    def test_known_hematoxylin_density_is_recovered_in_the_painted_squares(self):
+        tile = white_tile()
+        paint_squares(tile, slice(6, 9), slice(1, 4), stain_colour(0, 0.4))
+        hema = hema_map(tile)
+        painted = np.zeros((GRID, GRID), dtype=bool)
+        painted[6:9, 1:4] = True
+        np.testing.assert_allclose(hema[painted], 0.4, atol=0.01)
+        np.testing.assert_allclose(hema[~painted], 0.0, atol=1e-6)
+
+    def test_hematoxylin_is_recovered_from_a_mix_with_eosin(self):
+        density = 0.3 * RGB_FROM_HED[0] + 0.5 * RGB_FROM_HED[1]
+        colour = np.round(255 * 10 ** -density).astype(np.uint8)
+        tile = np.broadcast_to(colour, (TILE_PX, TILE_PX, 3)).copy()
+        np.testing.assert_allclose(hema_map(tile), 0.3, atol=0.01)
+
+    def test_colour_off_the_two_stain_plane_still_gives_positive_hematoxylin(self):
+        # Magenta of the kind the HER2match H&E tiles show. Three-stain unmixing
+        # with DAB gives this pixel negative hematoxylin.
+        tile = np.broadcast_to(np.array([245, 114, 164], dtype=np.uint8), (TILE_PX, TILE_PX, 3)).copy()
+        self.assertTrue((hema_map(tile) > 0.03).all())
+
+    def test_eosin_alone_gives_almost_no_hematoxylin(self):
+        tile = white_tile()
+        paint_squares(tile, slice(0, GRID), slice(0, GRID), stain_colour(1, 0.5))
+        np.testing.assert_allclose(hema_map(tile), 0.0, atol=0.01)
+
+    def test_border_outside_the_central_crop_is_ignored(self):
+        tile = np.broadcast_to(stain_colour(0, 1.0), (TILE_PX, TILE_PX, 3)).copy()
+        tile[MARGIN:-MARGIN, MARGIN:-MARGIN] = 255
+        self.assertTrue((hema_map(tile) == 0).all())
 
 
 class TissueMaskTest(unittest.TestCase):
