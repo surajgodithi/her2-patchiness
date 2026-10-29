@@ -28,7 +28,8 @@ These change only with explicit approval. If one looks wrong, say so and explain
   - Strong staining threshold: DAB of 0.2 or more, the same for all cases. It sits at the low point between the background and 3+ peaks of the train DAB histogram.
   - Islands: 8-neighbor connectivity, with a minimum size of 2 squares.
   - Proximity score: the share of weak squares within 2 squares of a strong one, counting diagonals. Weak means any tissue square below the strong threshold. A tile with no strong squares scores 0. Radii of 1 and 3 are checks.
-- **Evaluation**: held-out patchiness error is the headline. Models must also beat three floors: train-mean DAB per HER2 score, true case-mean DAB, and DAB predicted from local hematoxylin density alone. Metrics are computed per case, then averaged over cases. The proximity score is our adaptation of the Kapil et al. score, not their exact definition.
+- **Evaluation**: held-out patchiness error is the headline. Models must also beat three floors: train-mean DAB per HER2 score, true case-mean DAB, and DAB predicted from local hematoxylin density and the HER2 score. Hematoxylin for that floor comes from the H&E tile by two-stain unmixing (the Ruifrok and Johnston hematoxylin and eosin vectors only, least squares, clipped at 0), averaged per square. A curve from each square's own hematoxylin to DAB is fit with 20 bins of equal size, pooled over all train cases with cases weighted equally. The floor is the HER2 score's train-mean DAB times that curve divided by the curve's mean, so the shape comes from all train cases and the level from the score. Checks: the same curve fit separately per score, and the pooled curve as it is (the proposal's "hematoxylin alone", which never reaches the strong cutoff). The models never see the HER2 score; only the two score floors use it. Metrics are computed per case, then averaged over cases. The proximity score is our adaptation of the Kapil et al. score, not their exact definition.
+- **Augmentation**: flips and 90 degree rotations only, applied to the image and its maps together. No colour augmentation for now.
 - **Splits**: by case, never by tile. We use the official HER2match split (6 train, 6 val and 5 test cases). The final model trains on train only, and the loss weights are set on val. Cases are weighted equally in training and in the metrics.
 
 ## Open decisions
@@ -91,9 +92,10 @@ Code is in the `her2patch` package, with `scripts/` and `tests/` beside it. The 
 uv sync
 uv run python -m unittest
 uv run python -m scripts.build_labels
+uv run python -m scripts.score_floors
 ```
 
-The last command writes one file per slide to `data/her2match/labels/` (15 MB, under two minutes on Suraj's Mac). It should report 21,172 tiles, 21,151 kept and 21 dropped.
+`build_labels` writes one file per slide to `data/her2match/labels/` (34 MB, about two minutes on Suraj's Mac) with DAB, hematoxylin and tissue per square. It should report 21,172 tiles, 21,151 kept and 21 dropped. `score_floors` fits the floors on train and prints per-case MSE on train and val; test is held back.
 
 ## Changes since the plan
 
@@ -107,6 +109,7 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-10-10: The seven definitions the plan lists as open are decided; see "Definitions" under "Fixed design". For flat maps we chose a third option the plan does not list.
 - 2026-10-10: The week 1 labels are built; see "Code and labels". The plan's "make the folds" step is dropped. The three floors and the data loader are still to do.
 - 2026-10-28: The flat cutoff, the Moran epsilon and the strong staining cutoff are decided; see "Definitions" under "Fixed design".
+- 2026-10-28: The three floors are built and scored on val with MSE; see "Code and labels". The hematoxylin floor details and augmentation are decided. The hematoxylin floor now takes its level from the HER2 score, not from hematoxylin alone as the proposal says. PyTorch is approved for the data loader but not added yet. The loader and the patchiness metrics are still to do.
 
 ## Working rules
 
