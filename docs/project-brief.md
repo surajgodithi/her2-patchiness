@@ -20,12 +20,12 @@ These change only with explicit approval. If one looks wrong, say so and explain
 - **Tumor**: no tumor versus non-tumor step. The target is the stain map over all tissue squares, and the report says so. A pretrained tumor detector is a backup plan only, if predictions do not look as expected.
 - **Models**: a fine-tuned ImageNet ResNet U-Net, a frozen ImageNet ResNet, and a frozen pathology ViT (UNI2-h, with Phikon-v2 as the fallback). Each gets a decoder of the same design and similar size. The best baseline encoder is then retrained with the patchiness loss. LoRA fine-tuning of a pathology model is a stretch goal.
 - **Loss**: MSE plus a term on local Moran's I plus a term on local mean and variance. The weights are set on validation cases.
-- **Definitions** for the loss and metrics, decided 2026-10-10:
+- **Definitions** for the loss and metrics, decided 2026-10-10 (the three cutoffs on 2026-10-28, from train-case labels only):
   - Loss norm: L1 on the Moran's I term and on the local mean and variance term. The per-square term stays MSE.
   - Window size: 5 squares for local mean and variance, with 3 as a check.
   - Moran neighborhood: queen, row-standardized, over tissue squares only.
-  - Flat maps: flatness is judged from the real map. Where the real map is flat the Moran term is dropped; elsewhere a small epsilon stays in the denominator.
-  - Strong staining threshold: one fixed DAB cutoff for all cases.
+  - Flat maps: flatness is judged from the real map. A real map is flat if the standard deviation of its DAB over tissue squares is below 0.0075, about the 99th percentile for HER2 0 train tiles. Where the real map is flat the Moran term is dropped; elsewhere an epsilon of (0.0075/3)², about 6.3e-6, is added to the variance in the denominator.
+  - Strong staining threshold: DAB of 0.2 or more, the same for all cases. It sits at the low point between the background and 3+ peaks of the train DAB histogram.
   - Islands: 8-neighbor connectivity, with a minimum size of 2 squares.
   - Proximity score: the share of weak squares within 2 squares of a strong one, counting diagonals. Weak means any tissue square below the strong threshold. A tile with no strong squares scores 0. Radii of 1 and 3 are checks.
 - **Evaluation**: held-out patchiness error is the headline. Models must also beat three floors: train-mean DAB per HER2 score, true case-mean DAB, and DAB predicted from local hematoxylin density alone. Metrics are computed per case, then averaged over cases. The proximity score is our adaptation of the Kapil et al. score, not their exact definition.
@@ -46,8 +46,7 @@ Suraj decides these. Ask before acting on any of them.
 
 For each of these, propose options and wait for a decision.
 
-- The cutoff below which a real map counts as flat, and the epsilon in Moran's I
-- The fixed DAB cutoff for strong staining
+- None open. The flat cutoff, the Moran epsilon and the strong cutoff were decided on 2026-10-28; see "Definitions" under "Fixed design".
 
 ## Data on disk
 
@@ -107,6 +106,7 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-10-10: The plan's four folds are replaced by the official HER2match split, so the fold-mean floor is now a train-mean floor.
 - 2026-10-10: The seven definitions the plan lists as open are decided; see "Definitions" under "Fixed design". For flat maps we chose a third option the plan does not list.
 - 2026-10-10: The week 1 labels are built; see "Code and labels". The plan's "make the folds" step is dropped. The three floors and the data loader are still to do.
+- 2026-10-28: The flat cutoff, the Moran epsilon and the strong staining cutoff are decided; see "Definitions" under "Fixed design".
 
 ## Working rules
 
