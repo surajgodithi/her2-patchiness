@@ -35,15 +35,15 @@ These change only with explicit approval. If one looks wrong, say so and explain
 
 ## Open decisions
 
-Suraj decides these. Ask before acting on any of them.
+Suraj decides these. Ask before acting on any of them. Tuhin's leanings from 2026-11-05 are noted; none is decided until Suraj agrees.
 
-- 448 px versus 224 px input, tested on the official split. The 224 px arm runs at 1.0 micron per pixel so it keeps the 14 by 14 squares.
-- Which GPU, and where we run.
-- Experiment naming. Code file naming is settled; see "Code and labels".
-- How "by case" is applied in training: equal sampling per case, or loss weights.
-- Error bars without folds: repeated seeds, or resampling the test cases.
+- 448 px versus 224 px input, tested on the official split. The 224 px arm runs at 1.0 micron per pixel so it keeps the 14 by 14 squares. Tuhin: keep the comparison as the plan has it, and drop it if time runs short (the plan's cut list).
+- Which GPU, and where we run. We have $100 of AWS credit, and can request another $100 when needed. Tuhin: run on AWS.
+- Experiment naming. Code file naming is settled; see "Code and labels". Tuhin: arm, encoder, input size, case balance and seed, e.g. `A-resnet50-448-sample-s0`.
+- How "by case" is applied in training: equal sampling per case, or loss weights. The loader supports both (`case_balance`). Tuhin: equal sampling.
+- Error bars without folds: repeated seeds, or resampling the test cases. Tuhin: repeated seeds. Resampling test cases needs no retraining, so it can be added later if per-case test predictions are saved.
 - Tile edges: on the first baseline, compare error on the outer ring of squares with the interior, then decide whether the input or the tiling needs to change.
-- Which metric "models must beat the floors" refers to: patchiness error, MSE, or both. The two score floors know the HER2 score, so they may be hard to beat on MSE.
+- Which metric "models must beat the floors" refers to: patchiness error, MSE, or both. The two score floors know the HER2 score, so they may be hard to beat on MSE. Tuhin: both, or a middle option where beating the floors is judged on patchiness error and MSE is reported alongside; which of the two is not settled.
 
 ## Open definitions
 
@@ -88,7 +88,7 @@ The `train`, `val` and `test` folders are the record's own split (6, 6 and 5 cas
 
 ## Code and labels
 
-Code is in the `her2patch` package, with `scripts/` and `tests/` beside it. The environment is managed with uv (Python 3.11, numpy and Pillow, versions locked in `uv.lock`). From the repo root:
+Code is in the `her2patch` package, with `scripts/` and `tests/` beside it. The environment is managed with uv (Python 3.11, numpy, Pillow and PyTorch, versions locked in `uv.lock`). From the repo root:
 
 ```bash
 uv sync
@@ -98,6 +98,8 @@ uv run python -m scripts.score_floors
 ```
 
 `build_labels` writes one file per slide to `data/her2match/labels/` (34 MB, about two minutes on Suraj's Mac) with DAB, hematoxylin and tissue per square. It should report 21,172 tiles, 21,151 kept and 21 dropped. `score_floors` fits the floors on train and prints per-case MSE and the patchiness error per metric on train and val, in about 5 seconds; test is held back.
+
+The data loader is `her2patch/data.py`. `make_loader` gives batches of H&E images (the central 896 px reduced to 448 px, values in [0, 1], not yet normalized for an encoder) with their DAB maps, tissue masks, slide numbers and loss weights, from kept tiles only. On train, flips and quarter turns are applied to the image and its maps together. `case_balance` is `"sample"` (draw a case uniformly, then a tile in it), `"loss"` (shuffle, and weight each tile by n / (k × n_case)) or `None` (fixed order, for val and test). `reduce=4` gives the 224 px arm. On Tuhin's Mac with 8 workers it reads about 1,100 tiles a second, about 11 seconds per train epoch.
 
 ## Changes since the plan
 
@@ -113,6 +115,8 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-10-28: The flat cutoff, the Moran epsilon and the strong staining cutoff are decided; see "Definitions" under "Fixed design".
 - 2026-10-28: The three floors are built and scored on val with MSE; see "Code and labels". The hematoxylin floor details and augmentation are decided. The hematoxylin floor now takes its level from the HER2 score, not from hematoxylin alone as the proposal says. PyTorch is approved for the data loader but not added yet. The loader is still to do.
 - 2026-10-28: The patchiness metrics are built and the floors are scored with them on train and val; the rules for edge cases are under "Definitions".
+- 2026-11-05: PyTorch is added and the data loader is built; see "Code and labels". With the floors, this finishes week 1. How cases are balanced in training is still open, so the loader supports both options.
+- 2026-11-05: We have $100 of AWS credit for GPUs, with another $100 available on request. The plan's GPU row is still open; see "Open decisions".
 
 ## Working rules
 
