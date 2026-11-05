@@ -19,7 +19,8 @@ Tuhin, working alone with Suraj's knowledge: pull Suraj's 2026-10-28 work, rebui
 - Loader on real data: train 11,601, val 3,573, test 5,977 tiles; about 1,100 tiles/s with 8 workers. Test only loaded to check counts.
 - `uv run python -m unittest`: 63 tests pass.
 - `train --arm A --max-steps 300` (ResNet-50, 448 px, `"sample"`, seed 0, Mac GPU): 1.30 s/step, 389 s train, 109 s val; about 16 min per epoch on the Mac. Loss over 50 steps 0.042 at step 50, 0.013 at step 300. Val MSE 0.0405, of which wsi013 0.234 and every other case 0.001 to 0.003. Val patchiness error: strong share 0.059, island count 0.46, island size 6.6, Moran's I 0.25, proximity 0.112. One short run; not a result.
-- **Negative predictions:** val predictions range from -2.4 to 3.4, and 34% of predicted squares are below 0, though real DAB is never negative (clipped at 0 in the labels). They also make false strong squares: 0.8% of squares on wsi002 (HER2 0) predict 0.2 or more. Likely cause: an unbounded output and very early training; not confirmed.
+- **Negative predictions:** on tissue squares, val predictions range from -1.7 to 3.4 and 34% are below 0, though real DAB is never negative (clipped at 0 in the labels). False strong squares on tissue are small: 0.3% on wsi002 (HER2 0), 2.5% on wsi015 (1+). (An earlier count of 0.8% on wsi002 included glass squares; corrected.) Likely cause: an unbounded output and very early training; not confirmed.
+- **Softplus check, Tuhin's one-off test, for information only:** the same command with a softplus on the model output. The code was removed afterwards and is not in the repo; nothing going forward uses softplus. Result: no negative predictions, as designed, but worse after 300 steps. Loss over 50 steps 0.219 at step 50, 0.035 at step 300 (linear: 0.042 and 0.013). Val MSE 0.0496, above every floor (linear 0.0405). On tissue it overpredicts the low cases: mean 0.14 to 0.15 where real is 0.006 to 0.017, with 1% to 4% false strong squares. Better on wsi013 (3+): MSE 0.190 against 0.234, mean 0.216 against real 0.396 (linear 0.094). Patchiness error: strong share 0.068, island count 0.88, island size 7.0, Moran's I 0.19, proximity 0.222. Glass squares, which are never trained or scored, predict up to 19.5 (mean 4.8). Likely cause, not tested: softplus of 0 is 0.69, so the model starts far above typical DAB (about 0.01) and its gradient is small near 0, so it comes down slowly. A head bias started at the inverse softplus of the train mean DAB would test this. One 300-step run each; not a result.
 
 ## Decisions made
 
@@ -29,7 +30,7 @@ Approved by Suraj (by phone with Tuhin): beating the floors is judged on patchin
 
 **For Suraj to confirm.** Tuhin's leanings, listed under "Open decisions" in the brief: equal sampling (overfitting risk sits on wsi005 and wsi007, 274 and 270 tiles, under either balance option; watch wsi005); AWS ($100 credit, another $100 on request); repeated seeds (test resampling can be added later from saved predictions); naming `A-resnet50-448-sample-s0`; keep the 448 versus 224 comparison unless time runs short.
 
-**Also for Suraj, provisional model choices** (Tuhin, not approved): ResNet-50; the decoder above; AdamW, learning rate 1e-4, weight decay 1e-4, batch size 16; best epoch by val MSE. And the output range: softplus (Tuhin is trying it), ReLU, or clipping at evaluation only.
+**Also for Suraj, provisional model choices** (Tuhin, not approved): ResNet-50; the decoder above; AdamW, learning rate 1e-4, weight decay 1e-4, batch size 16; best epoch by val MSE. And the negative predictions: the model output is linear and unbounded, as committed. Whether anything should change is open; Tuhin's softplus test above is for information only. Heatmap figures should mask glass, since glass predictions are untrained.
 
 Floor rule, for Suraj to see again: Tuhin considered "both" after the call, then kept "middle". MSE is in the training loss either way; the case-mean floor is a hard MSE bar (0.0342, mostly wsi013); arm D may trade MSE for patchiness. Raise it if you want "both". Claude added a brief line that the week 4 check (within-case correlation) is unchanged; check that reading.
 
@@ -38,5 +39,5 @@ Still open from before: proximity and label details, tile edges, triage labels, 
 ## Next steps
 
 1. Suraj pulls, reads this note, and confirms or changes the items above.
-2. Compare the softplus output with this run on the same 300-step check.
-3. Real arm A and B runs on AWS once Suraj agrees.
+2. With Suraj, decide whether the negative predictions need any change to the output.
+3. Set up AWS and run arms A and B in full once Suraj agrees.
