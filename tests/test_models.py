@@ -6,7 +6,7 @@ import torch
 from her2patch.cases import Case
 from her2patch.metrics import tile_metrics
 from her2patch.models import ResNetEncoder, StainMapModel, masked_mse
-from scripts.train import score_val
+from scripts.train import predict, score_val
 
 
 def small_model(frozen=False):
@@ -66,6 +66,18 @@ class MaskedMseTest(unittest.TestCase):
         prediction[1, :7] = 2.0  # tile 1: error 4
         loss = masked_mse(prediction, self.dab, self.tissue, torch.tensor([0.5, 1.5]))
         self.assertAlmostEqual(float(loss), (0.5 * 1 + 1.5 * 4) / 2, places=6)
+
+
+class PredictTest(unittest.TestCase):
+    def test_predictions_are_clipped_at_zero(self):
+        model = small_model().eval()
+        with torch.no_grad():
+            model.decoder.head.bias.fill_(-100.0)  # every raw output far below 0
+        raw = model(torch.rand(2, 3, 224, 224))
+        self.assertTrue(bool((raw < 0).all()))
+        clipped = predict(model, [{"image": torch.rand(2, 3, 224, 224)}], torch.device("cpu"))
+        self.assertEqual(clipped.shape, (2, 14, 14))
+        self.assertTrue((clipped == 0).all())
 
 
 class ScoreValTest(unittest.TestCase):
