@@ -19,6 +19,7 @@ These change only with explicit approval. If one looks wrong, say so and explain
 - **Tissue mask**: taken from the H&E image. A pixel is tissue if its optical density (mean of R, G and B, log base 10) is above 0.03. A square is tissue if at least half its pixels are; otherwise it is glass and is not scored. Tiles with fewer than 40 tissue squares are dropped.
 - **Tumor**: no tumor versus non-tumor step. The target is the stain map over all tissue squares, and the report says so. A pretrained tumor detector is a backup plan only, if predictions do not look as expected.
 - **Models**: a fine-tuned ImageNet ResNet U-Net, a frozen ImageNet ResNet, and a frozen pathology ViT (UNI2-h, with Phikon-v2 as the fallback). Each gets a decoder of the same design and similar size. The best baseline encoder is then retrained with the patchiness loss. LoRA fine-tuning of a pathology model is a stretch goal.
+- **Training** (decided 2026-11-08, from Tuhin's 2026-11-05 proposals): ResNet-50 for the ResNet arms; the U-Net style decoder in `her2patch/models.py` (width 128); AdamW, learning rate 1e-4, weight decay 1e-4, batch size 16, 20 epochs. Cases are balanced by equal sampling (`case_balance="sample"`). The best epoch is the one with the lowest val MSE; patchiness error is logged every epoch and reported at that epoch. The model output stays unbounded in training, and predictions are clipped at 0 before scoring, since real DAB is never below 0. Error bars come from repeated seeds; test-case resampling can be added later from saved predictions. The 448 versus 224 px comparison is run, and dropped only if time runs short. Runs are named arm, encoder, input size, case balance and seed, e.g. `A-resnet50-448-sample-s0`. Training runs on AWS ($100 credit, another $100 on request).
 - **Loss**: MSE plus a term on local Moran's I plus a term on local mean and variance. The weights are set on validation cases.
 - **Definitions** for the loss and metrics, decided 2026-10-10 (the three cutoffs on 2026-10-28, from train-case labels only):
   - Loss norm: L1 on the Moran's I term and on the local mean and variance term. The per-square term stays MSE.
@@ -35,13 +36,9 @@ These change only with explicit approval. If one looks wrong, say so and explain
 
 ## Open decisions
 
-Suraj decides these. Ask before acting on any of them. Tuhin's leanings from 2026-11-05 are noted; none is decided until Suraj agrees.
+Suraj decides these. Ask before acting on any of them.
 
-- 448 px versus 224 px input, tested on the official split. The 224 px arm runs at 1.0 micron per pixel so it keeps the 14 by 14 squares. Tuhin: keep the comparison as the plan has it, and drop it if time runs short (the plan's cut list).
-- Which GPU, and where we run. We have $100 of AWS credit, and can request another $100 when needed. Tuhin: run on AWS.
-- Experiment naming. Code file naming is settled; see "Code and labels". Tuhin: arm, encoder, input size, case balance and seed, e.g. `A-resnet50-448-sample-s0`.
-- How "by case" is applied in training: equal sampling per case, or loss weights. The loader supports both (`case_balance`). Tuhin: equal sampling.
-- Error bars without folds: repeated seeds, or resampling the test cases. Tuhin: repeated seeds. Resampling test cases needs no retraining, so it can be added later if per-case test predictions are saved.
+- Which GPU instance type on AWS.
 - Tile edges: on the first baseline, compare error on the outer ring of squares with the interior, then decide whether the input or the tiling needs to change.
 
 ## Open definitions
@@ -117,6 +114,7 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-11-05: PyTorch is added and the data loader is built; see "Code and labels". With the floors, this finishes week 1. How cases are balanced in training is still open, so the loader supports both options.
 - 2026-11-05: Beating the floors is judged on patchiness error, with MSE reported alongside; see "Evaluation" under "Fixed design". The plan's week 4 go or no-go check uses within-case correlation, which this does not change.
 - 2026-11-05: We have $100 of AWS credit for GPUs, with another $100 available on request. The plan's GPU row is still open; see "Open decisions".
+- 2026-11-08: Tuhin's training proposals are decided: equal sampling, repeated seeds, run naming, AWS, the 448 versus 224 px comparison, ResNet-50, the decoder and optimizer settings, best epoch by val MSE, and predictions clipped at 0 before scoring. See "Training" under "Fixed design". The instance type is still open.
 
 ## Working rules
 

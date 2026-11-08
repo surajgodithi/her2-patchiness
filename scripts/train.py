@@ -14,9 +14,10 @@ A-resnet50-448-sample-s0, and writes to runs/<name>/:
     val_predictions.npz    that epoch's val predictions: pred (n, 14, 14), slide, name
 
 Val MSE is computed as score_floors does (tissue squares of each case, then
-the mean over cases), so it can be read against the floors. Test is not used.
-Provisional (2026-11-05, Tuhin; not yet approved by Suraj): AdamW, learning
-rate 1e-4, weight decay 1e-4, batch size 16, best epoch chosen by val MSE.
+the mean over cases), so it can be read against the floors, after clipping
+predictions at 0. Test is not used. Settings decided 2026-11-08
+(docs/project-brief.md, "Training"): AdamW, learning rate 1e-4, weight decay
+1e-4, batch size 16, best epoch chosen by val MSE.
 """
 
 import argparse
@@ -46,9 +47,10 @@ def pick_device():
 
 
 def predict(model, loader, device):
+    """Predicted DAB maps, clipped at 0 since real DAB never is below 0. Training uses the raw output."""
     model.eval()
     with torch.no_grad():
-        return np.concatenate([model(batch["image"].to(device)).cpu().numpy() for batch in loader])
+        return np.concatenate([model(batch["image"].to(device)).clamp(min=0).cpu().numpy() for batch in loader])
 
 
 def score_val(cases, predictions, real):

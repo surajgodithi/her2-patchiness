@@ -1,6 +1,6 @@
 """Encoders and the shared decoder that predict a 14 by 14 DAB map from an H&E image.
 
-Provisional (2026-11-05, Tuhin; not yet approved by Suraj): ResNet-50 as the
+Decided 2026-11-08 (docs/project-brief.md, "Training"): ResNet-50 as the
 default ResNet, and the decoder design below.
 
 The decoder is U-Net style. Every encoder feature map it uses is first
