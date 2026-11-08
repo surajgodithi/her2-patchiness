@@ -96,6 +96,8 @@ uv run python -m scripts.score_floors
 
 The data loader is `her2patch/data.py`. `make_loader` gives batches of H&E images (the central 896 px reduced to 448 px, values in [0, 1], not yet normalized for an encoder) with their DAB maps, tissue masks, slide numbers and loss weights, from kept tiles only. On train, flips and quarter turns are applied to the image and its maps together. `case_balance` is `"sample"` (draw a case uniformly, then a tile in it), `"loss"` (shuffle, and weight each tile by n / (k × n_case)) or `None` (fixed order, for val and test). `reduce=4` gives the 224 px arm. On Tuhin's Mac with 8 workers it reads about 1,100 tiles a second, about 11 seconds per train epoch.
 
+The model is `her2patch/models.py` (ResNet encoder and the shared decoder) and training is `scripts/train.py`, which runs arm A (fine-tuned) or B (frozen) with the settings under "Training" and scores val after each epoch. Predictions are clipped at 0 before scoring. Each run writes `runs/<name>/` (ignored by git): `log.jsonl`, `best.pt` and `val_predictions.npz`. Test is not used. For example, `uv run python -m scripts.train --arm A --max-steps 300` is a short check; on a g6.xlarge add `--workers 4`. On Tuhin's Mac an arm A epoch took about 16 minutes; it has not been timed on AWS yet.
+
 ## Changes since the plan
 
 Add a dated line here whenever something in the plan PDF stops being true.

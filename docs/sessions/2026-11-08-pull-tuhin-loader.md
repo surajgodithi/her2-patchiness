@@ -11,7 +11,8 @@ Pull Tuhin's 2026-11-05 work, report it to Suraj, settle the training settings, 
 - `scripts/train.py`: `predict` clips predictions at 0 before scoring and saving; docstring marks settings as decided.
 - `her2patch/models.py`: docstring marks ResNet-50 and the decoder as decided.
 - `tests/test_models.py`: test that `predict` clips at 0.
-- Committed as `c2f265a`, then the instance choice and this note in a second commit; both pushed to `origin/main`.
+- `docs/project-brief.md` "Code and labels": a paragraph on `models.py` and `scripts/train.py`, with the short-check command and `--workers 4` for g6.xlarge.
+- Commits `c2f265a` and `cf07b45`, then a last commit with the brief paragraph and this note; all pushed to `origin/main`.
 - Outside git: AWS CLI profile `her2` (us-east-1) on Suraj's Mac, signed in with `aws login`.
 
 ## Commands run and results
@@ -45,7 +46,7 @@ Approved by Suraj this session:
 
 ## Next steps
 
-1. Wait for the GPU quota request to be approved; Suraj will say when.
+1. Wait for the GPU quota request to be approved (still `CASE_OPENED` at session end); Suraj will say when. Check with `aws service-quotas list-requested-service-quota-change-history --service-code ec2 --profile her2 --region us-east-1`.
 2. Set a budget alert, set up the g6.xlarge and copy the data.
 3. Time a 300-step arm A run there, then run arms A and B, seed 0, at 448 px. Stop the instance between runs.
 4. `aws login` sessions expire; rerun `aws login --profile her2` when they do.
