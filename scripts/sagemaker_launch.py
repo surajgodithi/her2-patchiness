@@ -80,6 +80,7 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--max-steps", type=int, default=None)
+    parser.add_argument("--patience", type=int, default=5, help="as in scripts.train; 0 turns it off")
     parser.add_argument("--instance", default="ml.g6.xlarge")
     parser.add_argument("--max-hours", type=float, default=12)
     parser.add_argument("--profile", default="her2")
@@ -94,7 +95,7 @@ def main():
     commit = run("git", "rev-parse", "--short", "HEAD")
 
     train_args = {"arm": args.arm, "encoder": args.encoder, "size": args.size, "balance": args.balance,
-                  "seed": args.seed, "epochs": args.epochs}
+                  "seed": args.seed, "epochs": args.epochs, "patience": args.patience}
     if args.max_steps:
         train_args["max-steps"] = args.max_steps
     run_name = f"{args.arm}-{args.encoder}-{args.size}-{args.balance}-s{args.seed}"
