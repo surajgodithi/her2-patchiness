@@ -30,6 +30,15 @@ def train_command(args, data=DATA, tiles=TILES, out=OUT):
     ]
 
 
+def uv_env(environ=os.environ):
+    """The job's environment without PYTHONPATH and PYTHONHOME.
+
+    SageMaker points PYTHONPATH at the container's Python 3.13 library, which
+    breaks uv's Python 3.11 (first check job, 2026-11-09).
+    """
+    return {k: v for k, v in environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+
+
 def step(name, start):
     print(f"[entry] {name}: {time.time() - start:.0f} s", flush=True)
 
@@ -42,9 +51,9 @@ def main():
             tar.extractall(TILES, filter="data")
     step("tiles unpacked", start)
     subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "uv"], check=True)
-    subprocess.run([sys.executable, "-m", "uv", "sync", "--frozen"], cwd=CODE, check=True)
+    subprocess.run([sys.executable, "-m", "uv", "sync", "--frozen"], cwd=CODE, env=uv_env(), check=True)
     step("packages installed", start)
-    subprocess.run(train_command(sys.argv[1:]), cwd=CODE, check=True)
+    subprocess.run(train_command(sys.argv[1:]), cwd=CODE, env=uv_env(), check=True)
     step("training done", start)
 
 
