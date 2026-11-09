@@ -1,9 +1,10 @@
 import json
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.sagemaker_entry import train_command, uv_env
+from scripts.sagemaker_entry import nvidia_lib_dirs, train_command, uv_env
 from scripts.sagemaker_launch import ENTRY, job_name, training_request
 
 
@@ -43,9 +44,21 @@ class TrainingRequestTest(unittest.TestCase):
 
 
 class UvEnvTest(unittest.TestCase):
-    def test_container_python_paths_are_dropped(self):
-        env = uv_env({"PYTHONPATH": "/usr/local/lib/python3.13", "PYTHONHOME": "/usr/local", "PATH": "/bin"})
+    def test_container_python_and_library_paths_are_dropped(self):
+        env = uv_env({"PYTHONPATH": "/usr/local/lib/python3.13", "PYTHONHOME": "/usr/local",
+                      "LD_LIBRARY_PATH": "/usr/local/cuda/lib64", "PATH": "/bin"})
         self.assertEqual(env, {"PATH": "/bin"})
+
+    def test_library_path_is_the_installed_nvidia_folders(self):
+        env = uv_env({"LD_LIBRARY_PATH": "/usr/local/cuda/lib64"}, lib_dirs=["/v/nvidia/cudnn/lib", "/v/nvidia/cu13/lib"])
+        self.assertEqual(env["LD_LIBRARY_PATH"], "/v/nvidia/cudnn/lib:/v/nvidia/cu13/lib")
+
+    def test_nvidia_folders_are_found_in_the_venv(self):
+        with tempfile.TemporaryDirectory() as d:
+            lib = Path(d) / "lib/python3.11/site-packages/nvidia/cudnn/lib"
+            lib.mkdir(parents=True)
+            (lib / "libcudnn.so.9").touch()
+            self.assertEqual(nvidia_lib_dirs(Path(d)), [str(lib)])
 
 
 class TrainCommandTest(unittest.TestCase):

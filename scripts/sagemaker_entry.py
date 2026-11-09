@@ -30,13 +30,23 @@ def train_command(args, data=DATA, tiles=TILES, out=OUT):
     ]
 
 
-def uv_env(environ=os.environ):
-    """The job's environment without PYTHONPATH and PYTHONHOME.
+def nvidia_lib_dirs(venv=CODE / ".venv"):
+    """Folders of the NVIDIA libraries (CUDA, cuDNN) that uv installed with torch."""
+    return sorted({str(p.parent) for p in venv.glob("lib/python*/site-packages/nvidia/**/lib*.so*")})
+
+
+def uv_env(environ=os.environ, lib_dirs=()):
+    """The job's environment, cleaned of the container's own Python and CUDA paths.
 
     SageMaker points PYTHONPATH at the container's Python 3.13 library, which
-    breaks uv's Python 3.11 (first check job, 2026-11-09).
+    breaks uv's Python 3.11 (first check job, 2026-11-09), and the container's
+    LD_LIBRARY_PATH left cuDNN unable to load its own parts (second check job).
+    LD_LIBRARY_PATH is set to the NVIDIA folders installed with torch instead.
     """
-    return {k: v for k, v in environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    env = {k: v for k, v in environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "LD_LIBRARY_PATH")}
+    if lib_dirs:
+        env["LD_LIBRARY_PATH"] = ":".join(lib_dirs)
+    return env
 
 
 def step(name, start):
@@ -53,7 +63,10 @@ def main():
     subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "uv"], check=True)
     subprocess.run([sys.executable, "-m", "uv", "sync", "--frozen"], cwd=CODE, env=uv_env(), check=True)
     step("packages installed", start)
-    subprocess.run(train_command(sys.argv[1:]), cwd=CODE, env=uv_env(), check=True)
+    env = uv_env(lib_dirs=nvidia_lib_dirs())
+    print(f"[entry] container LD_LIBRARY_PATH: {os.environ.get('LD_LIBRARY_PATH', '')}", flush=True)
+    print(f"[entry] training LD_LIBRARY_PATH: {env.get('LD_LIBRARY_PATH', '')}", flush=True)
+    subprocess.run(train_command(sys.argv[1:]), cwd=CODE, env=env, check=True)
     step("training done", start)
 
 
