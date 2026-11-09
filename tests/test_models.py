@@ -6,7 +6,7 @@ import torch
 from her2patch.cases import Case
 from her2patch.metrics import tile_metrics
 from her2patch.models import ResNetEncoder, StainMapModel, masked_mse
-from scripts.train import predict, score_val
+from scripts.train import epochs_since_best, predict, score_val
 
 
 def small_model(frozen=False):
@@ -78,6 +78,20 @@ class PredictTest(unittest.TestCase):
         clipped = predict(model, [{"image": torch.rand(2, 3, 224, 224)}], torch.device("cpu"))
         self.assertEqual(clipped.shape, (2, 14, 14))
         self.assertTrue((clipped == 0).all())
+
+
+class EpochsSinceBestTest(unittest.TestCase):
+    def test_counts_epochs_after_the_lowest_val_mse(self):
+        self.assertEqual(epochs_since_best([0.03, 0.02]), 0)
+        self.assertEqual(epochs_since_best([0.03, 0.02, 0.04, 0.025, 0.05]), 3)
+
+    def test_a_tie_is_not_a_new_best(self):
+        self.assertEqual(epochs_since_best([0.02, 0.02]), 1)
+
+    def test_arm_a_seed_0_would_have_stopped_after_epoch_9(self):
+        # rounded val MSE of the first 9 epochs of the 2026-11-09 arm A run; best at epoch 4
+        mses = [0.0241, 0.0372, 0.0374, 0.0188, 0.0254, 0.0435, 0.0398, 0.0426, 0.0378]
+        self.assertEqual([epochs_since_best(mses[:n]) for n in range(1, 10)], [0, 1, 2, 0, 1, 2, 3, 4, 5])
 
 
 class ScoreValTest(unittest.TestCase):

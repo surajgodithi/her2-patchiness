@@ -9,7 +9,8 @@ Arms: A is the fine-tuned ImageNet ResNet U-Net, B the frozen ImageNet ResNet
 with the same decoder. The run is named arm-encoder-size-balance-seed, e.g.
 A-resnet50-448-sample-s0, and writes to runs/<name>/:
 
-    log.jsonl              one line per epoch: train loss, val MSE and patchiness error
+    log.jsonl              one line per epoch: train loss, val MSE, patchiness error,
+                           and epochs since the best val MSE
     best.pt                weights from the epoch with the lowest val MSE
     val_predictions.npz    that epoch's val predictions: pred (n, 14, 14), slide, name
 
@@ -17,7 +18,9 @@ Val MSE is computed as score_floors does (tissue squares of each case, then
 the mean over cases), so it can be read against the floors, after clipping
 predictions at 0. Test is not used. Settings decided 2026-11-08
 (docs/project-brief.md, "Training"): AdamW, learning rate 1e-4, weight decay
-1e-4, batch size 16, best epoch chosen by val MSE.
+1e-4, batch size 16, best epoch chosen by val MSE. Training stops early once
+val MSE has gone 5 epochs without a new best (--patience, decided 2026-11-09;
+0 turns it off), with --epochs as the cap.
 """
 
 import argparse
@@ -53,6 +56,11 @@ def predict(model, loader, device):
         return np.concatenate([model(batch["image"].to(device)).clamp(min=0).cpu().numpy() for batch in loader])
 
 
+def epochs_since_best(val_mses):
+    """Epochs since the lowest val MSE so far; a tie is not a new best, as in the checkpoint rule."""
+    return len(val_mses) - 1 - int(np.argmin(val_mses))
+
+
 def score_val(cases, predictions, real):
     """Per-case MSE and patchiness errors, each averaged over cases."""
     mses, errors, start = [], [], 0
@@ -74,6 +82,8 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--max-steps", type=int, default=None, help="stop training after this many steps")
+    parser.add_argument("--patience", type=int, default=5,
+                        help="stop after this many epochs without a new best val MSE; 0 turns it off")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
@@ -105,7 +115,7 @@ def main():
     print(f"{name} on {device}: {sum(p.numel() for p in trainable) / 1e6:.1f}M trainable parameters, "
           f"{len(train_loader)} steps per epoch", flush=True)
 
-    best, step = float("inf"), 0
+    best, step, val_mses = float("inf"), 0, []
     for epoch in range(1, args.epochs + 1):
         model.train()
         losses, start = [], time.time()
@@ -127,9 +137,10 @@ def main():
         start = time.time()
         predictions = predict(model, val_loader, device)
         val_mse, per_case, patchiness = score_val(val_cases, predictions, real)
+        val_mses.append(val_mse)
         row = {"epoch": epoch, "steps": step, "train_loss": float(np.mean(losses)), "train_s": round(train_time),
                "val_s": round(time.time() - start), "val_mse": val_mse, "val_mse_per_case": per_case,
-               "val_patchiness": patchiness}
+               "val_patchiness": patchiness, "epochs_since_best": epochs_since_best(val_mses)}
         with open(out / "log.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")
         print(f"epoch {epoch}: train loss {row['train_loss']:.5f}, val MSE {val_mse:.5f} "
@@ -142,6 +153,9 @@ def main():
             np.savez_compressed(out / "val_predictions.npz", pred=predictions,
                                 slide=val_loader.dataset.slides, name=np.array(names))
         if args.max_steps and step >= args.max_steps:
+            break
+        if args.patience and row["epochs_since_best"] >= args.patience:
+            print(f"stopping early: no new best val MSE for {args.patience} epochs", flush=True)
             break
     print(f"best val MSE {best:.5f}; outputs in {out}")
 
