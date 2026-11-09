@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.sagemaker_entry import train_command
+from scripts.sagemaker_entry import train_command, uv_env
 from scripts.sagemaker_launch import ENTRY, job_name, training_request
 
 
@@ -40,6 +40,12 @@ class TrainingRequestTest(unittest.TestCase):
 
     def test_entry_script_exists(self):
         self.assertTrue((Path(__file__).resolve().parents[1] / ENTRY).is_file())
+
+
+class UvEnvTest(unittest.TestCase):
+    def test_container_python_paths_are_dropped(self):
+        env = uv_env({"PYTHONPATH": "/usr/local/lib/python3.13", "PYTHONHOME": "/usr/local", "PATH": "/bin"})
+        self.assertEqual(env, {"PATH": "/bin"})
 
 
 class TrainCommandTest(unittest.TestCase):
