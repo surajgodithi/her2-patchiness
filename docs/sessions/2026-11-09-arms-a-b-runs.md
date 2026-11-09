@@ -1,8 +1,8 @@
-# 2026-11-09: First full arm A run on SageMaker, and early stopping
+# 2026-11-09: First full arm A and arm B runs on SageMaker, and early stopping
 
 ## Goal
 
-Run arm A (fine-tuned ResNet-50 U-Net, 448 px, equal sampling, seed 0) for the full 20 epochs on SageMaker, then add early stopping.
+Run arm A (fine-tuned ResNet-50 U-Net, 448 px, equal sampling, seed 0) for the full 20 epochs on SageMaker, then add early stopping and run arm B (frozen encoder) with it.
 
 ## What changed (files and why)
 
@@ -21,7 +21,11 @@ Run arm A (fine-tuned ResNet-50 U-Net, 448 px, equal sampling, seed 0) for the f
   - MSE 0.0188, below all three floors (score 0.0435, case mean 0.0342, hematoxylin 0.0430).
   - Patchiness error: strong share 0.028, island size 4.40 and Moran's I 0.161 beat all three floors. Island count 0.374 beats train mean (0.443) but not hematoxylin (0.354) or case mean (0.289). Proximity r2 0.077 beats train mean (0.137) but not case mean (0.034) or hematoxylin (0.033).
   - One seed, one run: not yet a result.
-- `uv run python -m unittest`: 76 tests pass. `--patience` has not been run end to end yet.
+- Job `B-resnet50-448-sample-s0-20261109-225519`, commit `9ea4162`, arm B (frozen ResNet-50, 1.6M trainable parameters against 25.1M in arm A), seed 0, patience 5: stopped early after epoch 9 ("no new best val MSE for 5 epochs"), as planned. 1,294 billed s, about $0.41. About 94 s training and 27 s val per epoch.
+- Arm B val MSE: 0.0400, 0.0356, 0.0312, 0.0266 (epoch 4, best), then 0.032 to 0.040. wsi013 again dominates (0.14 to 0.23); the other five cases 0.0017 to 0.0051.
+- Arm B epoch 4: val MSE 0.0266, below all three floors. Patchiness error: strong share 0.046, island count 0.629, island size 5.73, Moran's I 0.178, proximity r2 0.131. Beats all three floors on island size and Moran's I; worse than all three on island count; strong share beats train mean and case mean but not hematoxylin; proximity beats only train mean.
+- Arm A is better than arm B on val MSE and on every patchiness metric (one seed each).
+- `uv run python -m unittest`: 76 tests pass. Early stopping worked end to end in the arm B job.
 
 ## Decisions made
 
@@ -35,6 +39,5 @@ Approved by Suraj: early stopping with patience 5 on val MSE, 20 epochs as the c
 
 ## Next steps
 
-1. With Suraj's go: arm B (frozen), seed 0, with patience 5.
-2. More seeds for arms A and B.
-3. Tile edges: compare outer ring with interior on this baseline (open decision).
+1. With Suraj's go: more seeds for arms A and B, then the 224 px runs.
+2. Tile edges: compare outer ring with interior on this baseline (open decision).
