@@ -9,7 +9,7 @@ from her2patch.models import Decoder, ResNetEncoder, StainMapModel, UNI2Encoder,
 from argparse import Namespace
 
 from scripts.train import (base_arm, epochs_since_best, loss_weights, predict, resolve_encoder, run_name, score_val,
-                           should_stop, val_loss, weights_to_save)
+                           selection_value, should_stop, val_loss, weights_to_save)
 
 
 def small_model(frozen=False):
@@ -234,6 +234,25 @@ class ArmDTest(unittest.TestCase):
         self.assertEqual(loss_weights("D", 2, 1.0, 2.0, 2), (0.0, 0.0))
         self.assertEqual(loss_weights("D", 3, 1.0, 2.0, 2), (1.0, 2.0))
         self.assertEqual(loss_weights("D", 1, 1.0, 2.0, 0), (1.0, 2.0))
+
+    def test_warm_up_epochs_are_never_the_best_epoch(self):
+        # Arm D, 2 warm-up epochs: epoch 1 has the lowest val MSE but must not be chosen.
+        mses = [0.010, 0.030, 0.020, 0.025]
+        selected = [selection_value("D", e, 2, m) for e, m in enumerate(mses, start=1)]
+        self.assertEqual(selected[:2], [float("inf")] * 2)
+        self.assertEqual(int(np.argmin(selected)), 2)
+        self.assertEqual(epochs_since_best(selected), 1)
+
+    def test_selection_value_is_unchanged_for_baselines_and_after_warm_up(self):
+        self.assertEqual(selection_value("A", 1, 2, 0.01), 0.01)
+        self.assertEqual(selection_value("D", 3, 2, 0.01), 0.01)
+        self.assertEqual(selection_value("D", 1, 0, 0.01), 0.01)
+
+    def test_patience_counts_from_the_first_epoch_after_warm_up(self):
+        # Warm-up epochs 1 and 2, then no improvement after epoch 3: patience 5 stops after epoch 8, not 7.
+        selected = [selection_value("D", e, 2, m) for e, m in enumerate([0.01, 0.01] + [0.02] + [0.03] * 5, start=1)]
+        self.assertFalse(should_stop(selected[:7], patience=5, min_epochs=0))
+        self.assertTrue(should_stop(selected, patience=5, min_epochs=0))
 
 
 if __name__ == "__main__":

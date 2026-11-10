@@ -8,6 +8,7 @@ Suraj: catch up on Tuhin's `uni2h-arm` and `patchiness-loss` branches, check whe
 
 - `main` fast-forwarded to Tuhin's `patchiness-loss` (`40f8b67`), which includes `uni2h-arm`. `uv sync` added `timm`; 121 tests pass on `main`.
 - `docs/project-brief.md`: the decisions below moved into "Fixed design" (Models, Training, Loss, Definitions); "Open decisions" gains arm D's base and the second-encoder option; "Open definitions" keeps only a and b and arm D naming; a dated line.
+- `scripts/train.py`: `selection_value` makes arm D's warm-up epochs infinite for selection, so they are never the best epoch, save no `best.pt`, and patience counts from the first epoch after warm-up. A run that ends inside its warm-up saves no `best.pt`; short checks should use `--warmup-epochs 0`. `tests/test_models.py`: 3 tests; 124 pass. Not run end to end (no arm D training run yet).
 - This note. Check scripts were scratch files, not committed.
 
 ## Commands run and results
@@ -29,7 +30,6 @@ Approved by Suraj, 2026-11-10:
 
 ## Open questions
 
-- Arm D's warm-up epochs can still be picked as best in `scripts/train.py`; the decision above is not enforced in code yet.
 - How to set a and b, and the rule for choosing among them without a combined score; arm D run naming; which base arm D retrains (A, or C once run).
 - Arm D on a second encoder: after arm D's results, if budget allows, run the chosen a and b on one more encoder (arm B is cheapest), three seeds, no new grid, to see whether the loss helps beyond one encoder. A small change to the fixed design ("the best baseline encoder" only); decide after arm D. A full grid on every arm was ruled out on cost, mainly arm C. Baselines A, B and C stay MSE-only either way, as the control.
 - Colour augmentation: may help with slide colour differences, but cannot add strongly stained cases. A design change; not decided.
@@ -38,7 +38,6 @@ Approved by Suraj, 2026-11-10:
 
 ## Next steps
 
-1. Keep arm D's warm-up epochs out of best-epoch selection in `scripts/train.py`, with a test.
-2. 224 px runs for arms A and B, three seeds each.
-3. Measure each loss term on arm A's `best.pt` to scale a and b; short arm D check on AWS.
-4. Extend the launcher for arm C and run a short 448 px check on AWS, trying bf16 for the frozen encoder.
+1. 224 px runs for arms A and B, three seeds each.
+2. Measure each loss term on arm A's `best.pt` to scale a and b; short arm D check on AWS.
+3. Extend the launcher for arm C and run a short 448 px check on AWS, trying bf16 for the frozen encoder.
