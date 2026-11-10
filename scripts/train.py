@@ -19,8 +19,9 @@ the mean over cases), so it can be read against the floors, after clipping
 predictions at 0. Test is not used. Settings decided 2026-11-08
 (docs/project-brief.md, "Training"): AdamW, learning rate 1e-4, weight decay
 1e-4, batch size 16, best epoch chosen by val MSE. Training stops early once
-val MSE has gone 5 epochs without a new best (--patience, decided 2026-11-09;
-0 turns it off), with --epochs as the cap.
+val MSE has gone 5 epochs without a new best (--patience), but never before
+epoch 10 (--min-epochs), with --epochs as the cap. Both decided 2026-11-09;
+patience 0 turns early stopping off.
 """
 
 import argparse
@@ -61,6 +62,11 @@ def epochs_since_best(val_mses):
     return len(val_mses) - 1 - int(np.argmin(val_mses))
 
 
+def should_stop(val_mses, patience, min_epochs):
+    """Early stopping: no new best val MSE for patience epochs, and at least min_epochs run."""
+    return bool(patience) and len(val_mses) >= min_epochs and epochs_since_best(val_mses) >= patience
+
+
 def score_val(cases, predictions, real):
     """Per-case MSE and patchiness errors, each averaged over cases."""
     mses, errors, start = [], [], 0
@@ -84,6 +90,7 @@ def main():
     parser.add_argument("--max-steps", type=int, default=None, help="stop training after this many steps")
     parser.add_argument("--patience", type=int, default=5,
                         help="stop after this many epochs without a new best val MSE; 0 turns it off")
+    parser.add_argument("--min-epochs", type=int, default=10, help="never stop early before this epoch")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
@@ -154,8 +161,9 @@ def main():
                                 slide=val_loader.dataset.slides, name=np.array(names))
         if args.max_steps and step >= args.max_steps:
             break
-        if args.patience and row["epochs_since_best"] >= args.patience:
-            print(f"stopping early: no new best val MSE for {args.patience} epochs", flush=True)
+        if should_stop(val_mses, args.patience, args.min_epochs):
+            print(f"stopping early after epoch {epoch}: no new best val MSE for {row['epochs_since_best']} epochs",
+                  flush=True)
             break
     print(f"best val MSE {best:.5f}; outputs in {out}")
 
