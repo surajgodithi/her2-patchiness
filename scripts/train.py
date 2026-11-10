@@ -12,7 +12,8 @@ her2patch/losses.py:
 
     uv run python -m scripts.train --arm D --base A --moran-weight 1 --stats-weight 1
 
-Arm D trains with MSE only for --warmup-epochs epochs, then with the full loss.
+Arm D trains with MSE only for --warmup-epochs epochs, then with the full loss;
+the warm-up epochs are never picked as the best epoch.
 A baseline run is named arm-encoder-size-balance-seed, e.g.
 A-resnet50-448-sample-s0; an arm D run adds its base and weights, e.g.
 DA-resnet50-448-sample-a1-b1-s0, with p for a decimal point (Tuhin's proposal 2026-11-10, for Suraj to
@@ -82,6 +83,19 @@ def loss_weights(arm, epoch, moran_weight, stats_weight, warmup_epochs):
     if arm != "D" or epoch <= warmup_epochs:
         return 0.0, 0.0
     return moran_weight, stats_weight
+
+
+def selection_value(arm, epoch, warmup_epochs, value):
+    """The value that picks the best epoch and drives early stopping.
+
+    Infinite during arm D's warm-up (decided 2026-11-10), so a warm-up epoch is
+    never the best, saves no best.pt, and patience counts from the first epoch
+    after it. A run that ends inside its warm-up (a short --max-steps check)
+    saves no best.pt; use --warmup-epochs 0 for those.
+    """
+    if arm == "D" and epoch <= warmup_epochs:
+        return float("inf")
+    return value
 
 
 def resolve_encoder(arm, encoder):
@@ -239,7 +253,8 @@ def main():
         val_mse, per_case, patchiness, correlation = score_val(val_cases, predictions, real)
         # The val loss always uses the run's full weights, warm-up or not: it is what arm D aims at.
         val_terms = val_loss(val_cases, predictions, args.moran_weight, args.stats_weight, **loss_options)
-        selected.append(val_mse if args.select == "val_mse" else val_terms["total"])
+        selected.append(selection_value(args.arm, epoch, args.warmup_epochs,
+                                        val_mse if args.select == "val_mse" else val_terms["total"]))
         row = {"epoch": epoch, "steps": step, "loss_weights": [a, b], "train_loss": float(np.mean(losses)),
                "train_terms": {k: float(np.mean([t[k] for t in terms])) for k in terms[0]},
                "train_s": round(train_time), "val_s": round(time.time() - start), "val_mse": val_mse,
