@@ -32,6 +32,7 @@ Train arm A (fine-tuned ResNet-50 U-Net) and arm B (frozen ResNet-50, same decod
 - Same seed is not repeatable on the GPU: arm A seed 1 gave val MSE 0.0376 at epoch 6 in one run and 0.0183 in the other. Arm B repeats to about 0.001.
 - Billed: 23,135 s in all, about $7.24 at $1.127/h, including about $1.82 for the three replaced runs and $0.23 for setup checks. AWS billing had not posted SageMaker charges yet at 20:30, so credit coverage is still not confirmed.
 - Across-seed numbers came from each run's `log.jsonl` with a scratch script, not committed.
+- Session end, 2026-11-09: no SageMaker job running, nothing left running locally. Run files (`best.pt`, `val_predictions.npz`, `log.jsonl`) are in S3 under `runs/<job>/` and on Suraj's Mac under `runs/`, not in git.
 
 ## Decisions made
 
@@ -44,6 +45,6 @@ Approved by Suraj: early stopping with patience 5 on val MSE; at least 10 epochs
 
 ## Next steps
 
-1. With Suraj's go: the 224 px runs for arms A and B, three seeds each.
+1. With Suraj's go: the 224 px runs for arms A and B, three seeds each (not launched; session ended here).
 2. Tile edges: compare outer ring with interior on arm A (open decision).
 3. Commit a small script for across-seed summaries, if wanted.
