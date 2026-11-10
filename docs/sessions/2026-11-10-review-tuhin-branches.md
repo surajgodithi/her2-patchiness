@@ -1,0 +1,44 @@
+# 2026-11-10: Review of Tuhin's branches, arm A diagnosis, best-epoch rule
+
+## Goal
+
+Suraj: catch up on Tuhin's `uni2h-arm` and `patchiness-loss` branches, check whether arm A is learning anything, and decide the best-epoch rule.
+
+## What changed (files and why)
+
+- `main` fast-forwarded to Tuhin's `patchiness-loss` (`40f8b67`), which includes `uni2h-arm`. `uv sync` added `timm`; 121 tests pass on `main`.
+- `docs/project-brief.md`: the decisions below moved into "Fixed design" (Models, Training, Loss, Definitions); "Open decisions" gains arm D's base and the second-encoder option; "Open definitions" keeps only a and b and arm D naming; a dated line.
+- This note. Check scripts were scratch files, not committed.
+
+## Commands run and results
+
+- `git fetch`: `main` had nothing new. `origin/patchiness-loss` (`40f8b67`) sits on `origin/uni2h-arm` (`abc83d0`), which sits on `main`. Unit tests in a temporary copy of each: 86 pass (`uni2h-arm`), 121 pass (`patchiness-loss`).
+- `scripts.score_runs` (Tuhin's branch) on the six A and B runs, within-case r on val: hematoxylin floor 0.236; arm A 0.250 ± 0.025; arm B 0.296 ± 0.012. Per case, arm A gets 0.71 to 0.75 on wsi013 (3+) and −0.01 to 0.41 on the other five; shuffling predictions between tiles within a case gives about 0. So both arms pass the go or no-go check, but only through wsi013.
+- Arm A seed 0 `best.pt` over the train tiles (Suraj's Mac, about 5.5 min): within-case r 0.93 (wsi010, 3+) and 0.80 (wsi005, 3+), but 0.03 to 0.17 on the 0, 1+ and 2+ cases. On those it predicts 2 to 5 times the real mean DAB, with a much wider spread. It never learned the low cases, even on train: underfitting, not overfitting.
+- Train labels: only wsi010 has many strong squares (32%); wsi005 has 4.6%; every other train case has about 0%. Val: only wsi013 (48%). The 1+ and 2+ cases have about as little DAB as the 0 cases (val wsi025, 2+, mean 0.007).
+- Best-epoch check from the six runs' `log.jsonl`: wsi013 is 94 to 97% of val MSE. In all six runs, mean val MSE picks the same epoch as wsi013 alone; the geometric mean of per-case MSE picks a different epoch in all six. Switching to the geometric mean would make wsi013 MSE worse in 6 of 6 (often about double), strong share and island size error worse in 6 of 6, and island count (5 of 6), Moran's I (5 of 6) and proximity (4 of 6) better.
+
+## Decisions made
+
+Approved by Suraj, 2026-11-10:
+
+- **Best epoch stays mean val MSE** for every arm, arm D included; arm D's warm-up epochs cannot be picked as best. Why, for Tuhin: the geometric mean is a trade, not a fix. It picks epochs with less false stain on the low cases but gives up accuracy on wsi013, the only val case with real strong and weak pattern, and neither rule wins on the patchiness metrics. Keeping it also keeps the six finished runs and the floor comparisons as they are. The report shows per-case results and says the choice is driven by wsi013. The false stain on low cases is for the loss to fix (arm D), not the epoch rule.
+- Arm C: Tuhin builds it; `timm` is added; the token grid is resampled to three sizes for the shared decoder (the report notes the three inputs carry no extra multi-scale information); UNI2-h runs live, not cached. Suraj has UNI2-h access on Hugging Face.
+- Patchiness loss options: each map's own variance in local Moran's I, local SD for spread, at least 3 tissue squares per window, 2 warm-up epochs of MSE only.
+- Within-case correlation definitions as Tuhin built them, with the hematoxylin floor as the bar.
+
+## Open questions
+
+- Arm D's warm-up epochs can still be picked as best in `scripts/train.py`; the decision above is not enforced in code yet.
+- How to set a and b, and the rule for choosing among them without a combined score; arm D run naming; which base arm D retrains (A, or C once run).
+- Arm D on a second encoder: after arm D's results, if budget allows, run the chosen a and b on one more encoder (arm B is cheapest), three seeds, no new grid, to see whether the loss helps beyond one encoder. A small change to the fixed design ("the best baseline encoder" only); decide after arm D. A full grid on every arm was ruled out on cost, mainly arm C. Baselines A, B and C stay MSE-only either way, as the control.
+- Colour augmentation: may help with slide colour differences, but cannot add strongly stained cases. A design change; not decided.
+- Does the hematoxylin floor's high r on the HER2 0 cases come from crosstalk in colour deconvolution? Not checked.
+- How AWS jobs get the UNI2-h weights (a Hugging Face token passed as a secret, not in code). Not set up.
+
+## Next steps
+
+1. Keep arm D's warm-up epochs out of best-epoch selection in `scripts/train.py`, with a test.
+2. 224 px runs for arms A and B, three seeds each.
+3. Measure each loss term on arm A's `best.pt` to scale a and b; short arm D check on AWS.
+4. Extend the launcher for arm C and run a short 448 px check on AWS, trying bf16 for the frozen encoder.
