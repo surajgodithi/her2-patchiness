@@ -1,4 +1,4 @@
-"""Train a baseline arm with MSE on tissue squares and score it on val after each epoch.
+"""Train an arm on tissue squares and score it on val after each epoch.
 
 Run from the repo root, after build_labels, e.g.
 
@@ -6,13 +6,21 @@ Run from the repo root, after build_labels, e.g.
     uv run python -m scripts.train --arm A --max-steps 300   # short check
 
 Arms: A is the fine-tuned ImageNet ResNet U-Net, B the frozen ImageNet ResNet
-with the same decoder, C the frozen UNI2-h with the same decoder. The run is
-named arm-encoder-size-balance-seed, e.g. A-resnet50-448-sample-s0, and writes
-to runs/<name>/:
+with the same decoder, C the frozen UNI2-h with the same decoder; these train
+with MSE only. D retrains a baseline arm (--base) with the patchiness loss of
+her2patch/losses.py:
 
-    log.jsonl              one line per epoch: train loss, val MSE, patchiness error,
-                           and epochs since the best val MSE
-    best.pt                weights from the epoch with the lowest val MSE (arm C: the
+    uv run python -m scripts.train --arm D --base A --moran-weight 1 --stats-weight 1
+
+Arm D trains with MSE only for --warmup-epochs epochs, then with the full loss.
+A baseline run is named arm-encoder-size-balance-seed, e.g.
+A-resnet50-448-sample-s0; an arm D run adds its base and weights, e.g.
+DA-resnet50-448-sample-a1-b1-s0, with p for a decimal point (Tuhin's proposal 2026-11-10, for Suraj to
+confirm, as are the loss options and the warm-up). Each run writes to runs/<name>/:
+
+    log.jsonl              one line per epoch: train loss and its terms, val MSE, val
+                           loss and its terms, patchiness error, and epochs since the best
+    best.pt                weights from the best epoch (arm C, and arm D on C: the
                            decoder only, so UNI2-h's own weights are never copied)
     val_predictions.npz    that epoch's val predictions: pred (n, 14, 14), slide, name
 
@@ -23,7 +31,9 @@ predictions at 0. Test is not used. Settings decided 2026-11-08
 1e-4, batch size 16, best epoch chosen by val MSE. Training stops early once
 val MSE has gone 5 epochs without a new best (--patience), but never before
 epoch 10 (--min-epochs), with --epochs as the cap. Both decided 2026-11-09;
-patience 0 turns early stopping off.
+patience 0 turns early stopping off. --select val_loss instead picks the best
+epoch, and stops early, by the val patchiness loss with the run's weights; this
+is open for arm D (the default stays val MSE, as decided).
 """
 
 import argparse
@@ -37,15 +47,45 @@ import torch
 from her2patch.cases import load_cases
 from her2patch.data import make_loader
 from her2patch.floors import case_mse
-from her2patch.metrics import patchiness_errors, tile_metrics
-from her2patch.models import UNI2H, StainMapModel, build_encoder, masked_mse
+from her2patch.losses import MIN_WINDOW, WINDOW, patchiness_loss
+from her2patch.metrics import mean_correlation, patchiness_errors, tile_metrics, within_case_correlation
+from her2patch.models import UNI2H, StainMapModel, build_encoder
 
-ARMS = {"A": False, "B": True, "C": True}  # arm: encoder frozen
+ARMS = {"A": False, "B": True, "C": True}  # baseline arm: encoder frozen
 SIZES = {448: 2, 224: 4}  # input px: reduction of the central 896 px
 
 
+def run_name(args):
+    """arm-encoder-size-balance-seed; arm D adds its base arm and loss weights, with p for the decimal point
+    (SageMaker job names allow no dots), e.g. DA-resnet50-448-sample-a0p5-b2-s0."""
+    if args.arm == "D":
+        def weight(w):
+            return f"{w:g}".replace(".", "p")
+        return (f"D{args.base}-{args.encoder}-{args.size}-{args.balance}"
+                f"-a{weight(args.moran_weight)}-b{weight(args.stats_weight)}-s{args.seed}")
+    return f"{args.arm}-{args.encoder}-{args.size}-{args.balance}-s{args.seed}"
+
+
+def base_arm(arm, base):
+    """The baseline arm whose encoder and freezing a run uses: itself, or --base for arm D."""
+    if arm == "D":
+        if base not in ARMS:
+            raise ValueError(f"arm D needs --base, one of {sorted(ARMS)}")
+        return base
+    if base is not None:
+        raise ValueError("--base is only for arm D")
+    return arm
+
+
+def loss_weights(arm, epoch, moran_weight, stats_weight, warmup_epochs):
+    """(a, b) for this epoch: 0 for baseline arms and during arm D's warm-up."""
+    if arm != "D" or epoch <= warmup_epochs:
+        return 0.0, 0.0
+    return moran_weight, stats_weight
+
+
 def resolve_encoder(arm, encoder):
-    """The encoder name for this arm: arm C is UNI2-h, arms A and B are ResNets (ResNet-50 by default)."""
+    """The encoder name for this (baseline) arm: arm C is UNI2-h, A and B are ResNets (ResNet-50 by default)."""
     default = UNI2H if arm == "C" else "resnet50"
     encoder = encoder or default
     if (arm == "C") != (encoder == UNI2H):
@@ -84,21 +124,50 @@ def should_stop(val_mses, patience, min_epochs):
 
 
 def score_val(cases, predictions, real):
-    """Per-case MSE and patchiness errors, each averaged over cases."""
-    mses, errors, start = [], [], 0
+    """Per-case MSE and patchiness errors, each averaged over cases, and within-case correlation.
+
+    Correlation is reported only; it never picks the best epoch.
+    """
+    mses, errors, correlations, start = [], [], [], 0
     for case in cases:
         pred = predictions[start : start + len(case.name)]
         start += len(case.name)
         mses.append(case_mse(case, pred))
         errors.append(patchiness_errors(case, pred, real[case.slide]))
+        correlations.append(within_case_correlation(case, pred))
     patchiness = {m: float(np.nanmean([e[m] for e in errors])) for m in errors[0]}
-    return float(np.mean(mses)), {f"wsi{c.slide:03d}": m for c, m in zip(cases, mses)}, patchiness
+    per_case = {f"wsi{c.slide:03d}": m for c, m in zip(cases, mses)}
+    return float(np.mean(mses)), per_case, patchiness, mean_correlation(correlations)
+
+
+def val_loss(cases, predictions, a, b, **options):
+    """The patchiness loss and its terms on the (clipped) val predictions, per case, then averaged over cases."""
+    per_case, start = [], 0
+    for case in cases:
+        pred = torch.as_tensor(predictions[start : start + len(case.name)], dtype=torch.float64)
+        start += len(case.name)
+        terms = patchiness_loss(pred, torch.as_tensor(case.dab, dtype=torch.float64), torch.as_tensor(case.tissue),
+                                torch.ones(len(pred), dtype=torch.float64), a, b, **options)
+        per_case.append({k: v.item() for k, v in terms.items()})
+    return {k: float(np.mean([t[k] for t in per_case])) for k in per_case[0]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--arm", choices=sorted(ARMS), default="A")
+    parser.add_argument("--arm", choices=sorted(ARMS) + ["D"], default="A")
+    parser.add_argument("--base", choices=sorted(ARMS), default=None, help="arm D: the baseline arm it retrains")
     parser.add_argument("--encoder", default=None, help="default: resnet50 for arms A and B, uni2h for arm C")
+    parser.add_argument("--moran-weight", type=float, default=0.0, help="arm D: a, on the local Moran's I term")
+    parser.add_argument("--stats-weight", type=float, default=0.0, help="arm D: b, on the local mean and spread term")
+    parser.add_argument("--warmup-epochs", type=int, default=2, help="arm D: epochs of MSE only before the full loss")
+    parser.add_argument("--window", type=int, default=WINDOW, help="window for local mean and spread (5; 3 as a check)")
+    parser.add_argument("--spread", choices=("sd", "var"), default="sd", help="local spread: SD or variance")
+    parser.add_argument("--moran-variance", choices=("own", "real"), default="own",
+                        help="variance in the predicted map's local Moran's I: its own, or the real map's")
+    parser.add_argument("--min-window", type=int, default=MIN_WINDOW,
+                        help="fewest tissue squares in a window for its statistics to count")
+    parser.add_argument("--select", choices=("val_mse", "val_loss"), default="val_mse",
+                        help="what picks the best epoch and drives early stopping")
     parser.add_argument("--size", type=int, choices=sorted(SIZES), default=448)
     parser.add_argument("--balance", choices=("sample", "loss"), default="sample")
     parser.add_argument("--seed", type=int, default=0)
@@ -116,9 +185,12 @@ def main():
     parser.add_argument("--tiles", type=Path, default=Path("data/her2match/tiles"))
     parser.add_argument("--out", type=Path, default=Path("runs"))
     args = parser.parse_args()
-    args.encoder = resolve_encoder(args.arm, args.encoder)
+    base = base_arm(args.arm, args.base)
+    args.encoder = resolve_encoder(base, args.encoder)
+    loss_options = dict(window=args.window, spread=args.spread, moran_variance=args.moran_variance,
+                        min_window=args.min_window)
 
-    name = f"{args.arm}-{args.encoder}-{args.size}-{args.balance}-s{args.seed}"
+    name = run_name(args)
     out = args.out / name
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(args.seed)
@@ -133,23 +205,27 @@ def main():
                                augment=True, **common)
     val_loader = make_loader(val_cases, args.tiles, "val", args.batch_size, **common)
 
-    model = StainMapModel(build_encoder(args.encoder), frozen=ARMS[args.arm]).to(device)
+    model = StainMapModel(build_encoder(args.encoder), frozen=ARMS[base]).to(device)
     trainable = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trainable, lr=args.lr, weight_decay=args.weight_decay)
     print(f"{name} on {device}: {sum(p.numel() for p in trainable) / 1e6:.1f}M trainable parameters, "
           f"{len(train_loader)} steps per epoch", flush=True)
 
-    best, step, val_mses = float("inf"), 0, []
+    best, step, selected = float("inf"), 0, []
     for epoch in range(1, args.epochs + 1):
+        a, b = loss_weights(args.arm, epoch, args.moran_weight, args.stats_weight, args.warmup_epochs)
         model.train()
-        losses, start = [], time.time()
+        losses, terms, start = [], [], time.time()
         for batch in train_loader:
-            loss = masked_mse(model(batch["image"].to(device)), batch["dab"].to(device),
-                              batch["tissue"].to(device), batch["weight"].to(device))
+            step_terms = patchiness_loss(model(batch["image"].to(device)), batch["dab"].to(device),
+                                         batch["tissue"].to(device), batch["weight"].to(device), a, b,
+                                         **loss_options)
+            loss = step_terms["total"]
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
             losses.append(loss.item())
+            terms.append({k: v.item() for k, v in step_terms.items() if k != "total"})
             step += 1
             if step % 50 == 0:
                 print(f"  step {step}: mean loss over the last 50 steps {np.mean(losses[-50:]):.5f}, "
@@ -160,29 +236,36 @@ def main():
 
         start = time.time()
         predictions = predict(model, val_loader, device)
-        val_mse, per_case, patchiness = score_val(val_cases, predictions, real)
-        val_mses.append(val_mse)
-        row = {"epoch": epoch, "steps": step, "train_loss": float(np.mean(losses)), "train_s": round(train_time),
-               "val_s": round(time.time() - start), "val_mse": val_mse, "val_mse_per_case": per_case,
-               "val_patchiness": patchiness, "epochs_since_best": epochs_since_best(val_mses)}
+        val_mse, per_case, patchiness, correlation = score_val(val_cases, predictions, real)
+        # The val loss always uses the run's full weights, warm-up or not: it is what arm D aims at.
+        val_terms = val_loss(val_cases, predictions, args.moran_weight, args.stats_weight, **loss_options)
+        selected.append(val_mse if args.select == "val_mse" else val_terms["total"])
+        row = {"epoch": epoch, "steps": step, "loss_weights": [a, b], "train_loss": float(np.mean(losses)),
+               "train_terms": {k: float(np.mean([t[k] for t in terms])) for k in terms[0]},
+               "train_s": round(train_time), "val_s": round(time.time() - start), "val_mse": val_mse,
+               "val_mse_per_case": per_case, "val_loss": val_terms, "val_patchiness": patchiness,
+               "val_correlation": correlation,
+               "select": args.select, "epochs_since_best": epochs_since_best(selected)}
         with open(out / "log.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")
-        print(f"epoch {epoch}: train loss {row['train_loss']:.5f}, val MSE {val_mse:.5f} "
-              f"({row['train_s']} s train, {row['val_s']} s val)", flush=True)
+        print(f"epoch {epoch}: train loss {row['train_loss']:.5f} (a={a:g}, b={b:g}), val MSE {val_mse:.5f}, "
+              f"val loss {val_terms['total']:.5f} ({row['train_s']} s train, {row['val_s']} s val)", flush=True)
+        print("  val terms:", {k: round(v, 5) for k, v in val_terms.items()}, flush=True)
         print("  val patchiness error:", {m: round(v, 4) for m, v in patchiness.items()}, flush=True)
-        if val_mse < best:
-            best = val_mse
-            torch.save(weights_to_save(model, args.arm), out / "best.pt")
+        print("  val within-case correlation:", {m: round(v, 4) for m, v in correlation.items()}, flush=True)
+        if selected[-1] < best:
+            best = selected[-1]
+            torch.save(weights_to_save(model, base), out / "best.pt")
             names = [Path(p).name for p in val_loader.dataset.paths]
             np.savez_compressed(out / "val_predictions.npz", pred=predictions,
                                 slide=val_loader.dataset.slides, name=np.array(names))
         if args.max_steps and step >= args.max_steps:
             break
-        if should_stop(val_mses, args.patience, args.min_epochs):
-            print(f"stopping early after epoch {epoch}: no new best val MSE for {row['epochs_since_best']} epochs",
-                  flush=True)
+        if should_stop(selected, args.patience, args.min_epochs):
+            print(f"stopping early after epoch {epoch}: no new best {args.select} for "
+                  f"{row['epochs_since_best']} epochs", flush=True)
             break
-    print(f"best val MSE {best:.5f}; outputs in {out}")
+    print(f"best {args.select} {best:.5f}; outputs in {out}")
 
 
 if __name__ == "__main__":

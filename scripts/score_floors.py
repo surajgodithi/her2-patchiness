@@ -7,7 +7,9 @@ Run from the repo root, after build_labels:
 Test cases are not scored here; they are held back until the models are ready.
 MSE is averaged over each case's tissue squares, then over cases. Patchiness
 error is the absolute difference per tile between the metric on the floor and
-on the real map, averaged over tiles in a case, then over cases.
+on the real map, averaged over tiles in a case, then over cases. Within-case
+correlation is computed per case, then averaged over cases; every case is
+scored, and its per-tile check skips flat tiles.
 """
 
 import argparse
@@ -17,7 +19,7 @@ import numpy as np
 
 from her2patch.cases import load_cases
 from her2patch.floors import case_mse, fit_floors, floor_predictions
-from her2patch.metrics import is_flat, patchiness_errors, tile_metrics
+from her2patch.metrics import is_flat, mean_correlation, patchiness_errors, tile_metrics, within_case_correlation
 
 SPLITS = ("train", "val")
 
@@ -76,6 +78,22 @@ def main():
             skipped = {m: int(sum(np.isnan(e[m]) for e in errors[n])) for m in metrics}
             if any(skipped.values()):
                 print(f"cases left out, {n}:", {m: k for m, k in skipped.items() if k})
+
+    for split in SPLITS:
+        split_cases = [c for c in cases if c.split == split]
+        per_case = {n: [] for n in names}
+        for case in split_cases:
+            predictions = floor_predictions(fits, case)
+            for n in names:
+                per_case[n].append(within_case_correlation(case, predictions[n]))
+        print(f"\nwithin-case correlation, mean over {split} cases (every case scored; per-tile check skips flat tiles)")
+        columns = list(mean_correlation(per_case[names[0]]))
+        print(f"{'':30} " + " ".join(f"{m:>28}" for m in columns))
+        for n in names:
+            means = mean_correlation(per_case[n])
+            print(f"{n:30} " + " ".join(f"{means[m]:28.4f}" for m in columns))
+        tiles = [c["tiles scored per tile"] for c in per_case[names[0]]]
+        print(f"tiles scored by the per-tile check: {sum(tiles)} of {sum(len(c.name) for c in split_cases)}")
 
 
 if __name__ == "__main__":
