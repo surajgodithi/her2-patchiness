@@ -1,43 +1,49 @@
-# 2026-11-09: First full arm A and arm B runs on SageMaker, and early stopping
+# 2026-11-09: Arms A and B on SageMaker, three seeds each, and early stopping
 
 ## Goal
 
-Run arm A (fine-tuned ResNet-50 U-Net, 448 px, equal sampling, seed 0) for the full 20 epochs on SageMaker, then add early stopping and run arm B (frozen encoder) with it.
+Train arm A (fine-tuned ResNet-50 U-Net) and arm B (frozen ResNet-50, same decoder), 448 px, equal sampling, three seeds each, on SageMaker, and compare them with the floors on val.
 
 ## What changed (files and why)
 
-- `scripts/train.py`: `--patience` (default 5; 0 turns it off). Training stops once val MSE has gone that many epochs without a new best; `--epochs` stays the cap. Each `log.jsonl` line now has `epochs_since_best`.
-- `scripts/sagemaker_launch.py`: passes `--patience` to the job.
-- `tests/test_models.py`: `EpochsSinceBestTest`, including this run's first 9 epochs (would have stopped after epoch 9, best epoch 4).
-- `docs/project-brief.md`: early stopping in "Training", dated line in "Changes since the plan".
+- `scripts/train.py`: early stopping. `--patience 5`: stop after 5 epochs without a new best val MSE. `--min-epochs 10`: never stop before epoch 10. `--epochs 20` stays the cap. Each `log.jsonl` line has `epochs_since_best`.
+- `scripts/sagemaker_launch.py`: passes both to the job.
+- `tests/test_models.py`: tests for both rules, using the val MSE of the first arm A runs. 79 tests pass.
+- `docs/project-brief.md`: "Training" (early stopping, three seeds), arm B timing, dated lines.
+- Commits `9ea4162`, `9179577`, `1659488` and this note.
 
 ## Commands run and results
 
-- Job `A-resnet50-448-sample-s0-20261109-210359`, commit `6f4d16b`, ml.g6.xlarge, 20 epochs, no early stopping: completed, 5,640 billed s, about $1.77 at $1.127/h. About 245 s training and 27 s val scoring per epoch.
-- Outputs fetched to `runs/<job>/` (ignored by git). `best.pt` and `val_predictions.npz` are from epoch 4; no val prediction below 0.
-- Train loss fell steadily, 0.0156 (epoch 1) to 0.0040 (epoch 20). Val MSE did not: best 0.0188 at epoch 4, then 0.025 to 0.047 with no trend (0.0395 at epoch 20).
-- Val MSE is almost all wsi013, the only 3+ val case: 0.10 to 0.28 per epoch. The other five val cases are near 0.001 (0.0006 to 0.004).
-- Epoch 4 against the floors on val (from `score_floors`, run this session):
-  - MSE 0.0188, below all three floors (score 0.0435, case mean 0.0342, hematoxylin 0.0430).
-  - Patchiness error: strong share 0.028, island size 4.40 and Moran's I 0.161 beat all three floors. Island count 0.374 beats train mean (0.443) but not hematoxylin (0.354) or case mean (0.289). Proximity r2 0.077 beats train mean (0.137) but not case mean (0.034) or hematoxylin (0.033).
-  - One seed, one run: not yet a result.
-- Job `B-resnet50-448-sample-s0-20261109-225519`, commit `9ea4162`, arm B (frozen ResNet-50, 1.6M trainable parameters against 25.1M in arm A), seed 0, patience 5: stopped early after epoch 9 ("no new best val MSE for 5 epochs"), as planned. 1,294 billed s, about $0.41. About 94 s training and 27 s val per epoch.
-- Arm B val MSE: 0.0400, 0.0356, 0.0312, 0.0266 (epoch 4, best), then 0.032 to 0.040. wsi013 again dominates (0.14 to 0.23); the other five cases 0.0017 to 0.0051.
-- Arm B epoch 4: val MSE 0.0266, below all three floors. Patchiness error: strong share 0.046, island count 0.629, island size 5.73, Moran's I 0.178, proximity r2 0.131. Beats all three floors on island size and Moran's I; worse than all three on island count; strong share beats train mean and case mean but not hematoxylin; proximity beats only train mean.
-- Arm A is better than arm B on val MSE and on every patchiness metric (one seed each).
-- `uv run python -m unittest`: 76 tests pass. Early stopping worked end to end in the arm B job.
+- Ten SageMaker jobs on ml.g6.xlarge. Arm A epoch about 4.5 min, arm B about 2 min. Each arm A run reached its best val MSE at epoch 4 or 6 and none improved after; arm B at epoch 4 or 9.
+- Runs that count (all reach at least 10 epochs): arm A seed 0 (20 epochs, commit `6f4d16b`, before early stopping), arm A seeds 1 and 2 and arm B seeds 0, 1 and 2 (commit `1659488`). Three earlier runs stopped before epoch 10 (arm A seeds 1 and 2, arm B seed 0) and were re-run; they stay in S3 and are not used.
+- Best epoch on val, mean ± SD over 3 seeds (range):
+
+| | Val MSE | Strong share | Island count | Island size | Moran's I | Proximity r2 |
+|---|---|---|---|---|---|---|
+| A, fine-tuned | 0.0199 ± 0.0023 (0.0183–0.0226) | 0.031 ± 0.005 | 0.394 ± 0.073 | 4.70 ± 0.32 | 0.175 ± 0.014 | 0.080 ± 0.022 |
+| B, frozen | 0.0281 ± 0.0014 (0.0266–0.0293) | 0.048 ± 0.002 | 0.587 ± 0.080 | 5.73 ± 0.10 | 0.175 ± 0.001 | 0.119 ± 0.017 |
+| Floor: train mean per score | 0.0435 | 0.079 | 0.443 | 8.36 | 0.425 | 0.137 |
+| Floor: true case mean | 0.0342 | 0.088 | 0.289 | 23.4 | 0.425 | 0.034 |
+| Floor: hematoxylin × score | 0.0430 | 0.037 | 0.354 | 7.86 | 0.243 | 0.033 |
+
+- Both arms beat all three floors on val MSE, island size and Moran's I. Neither beats the case-mean or hematoxylin floors on island count or proximity. Arm A beats all floors on strong share; arm B does not beat hematoxylin on it. Arm B does not beat any floor on island count.
+- Arm A is better than arm B on val MSE and on four of five patchiness metrics, with ranges that do not overlap; Moran's I is the same. Three seeds only.
+- Val MSE is mostly wsi013, the only 3+ val case (0.10 to 0.17 at the best epochs); the other five cases average 0.001 to 0.004.
+- Same seed is not repeatable on the GPU: arm A seed 1 gave val MSE 0.0376 at epoch 6 in one run and 0.0183 in the other. Arm B repeats to about 0.001.
+- Billed: 23,135 s in all, about $7.24 at $1.127/h, including about $1.82 for the three replaced runs and $0.23 for setup checks. AWS billing had not posted SageMaker charges yet at 20:30, so credit coverage is still not confirmed.
+- Across-seed numbers came from each run's `log.jsonl` with a scratch script, not committed.
 
 ## Decisions made
 
-Approved by Suraj: early stopping with patience 5 on val MSE, 20 epochs as the cap, from arm B on; this arm A run left at the full 20 epochs.
+Approved by Suraj: early stopping with patience 5 on val MSE; at least 10 epochs before stopping; three seeds per arm; re-run the seeds that stopped before epoch 10.
 
 ## Open questions
 
-- The best epoch is chosen by val MSE, which is driven by one case (wsi013). Epoch 4 may be partly luck. Not discussed further; the rule is unchanged.
-- Re-run arm A seed 0 with early stopping, or keep this run as is? Not decided.
-- From the earlier note, still not known: whether the EC2 appeal was sent, and whether SageMaker is covered by the credit.
+- Best epoch is chosen by val MSE, which is mostly wsi013. Options raised, none decided: keep it and say so in the report; select on a number one case cannot swamp, such as the median of per-case MSE. The second changes the fixed design.
+- Not known: whether the EC2 appeal was sent; whether the credit covers SageMaker.
 
 ## Next steps
 
-1. With Suraj's go: more seeds for arms A and B, then the 224 px runs.
-2. Tile edges: compare outer ring with interior on this baseline (open decision).
+1. With Suraj's go: the 224 px runs for arms A and B, three seeds each.
+2. Tile edges: compare outer ring with interior on arm A (open decision).
+3. Commit a small script for across-seed summaries, if wanted.
