@@ -6,12 +6,14 @@ Run from the repo root, after build_labels, e.g.
     uv run python -m scripts.train --arm A --max-steps 300   # short check
 
 Arms: A is the fine-tuned ImageNet ResNet U-Net, B the frozen ImageNet ResNet
-with the same decoder. The run is named arm-encoder-size-balance-seed, e.g.
-A-resnet50-448-sample-s0, and writes to runs/<name>/:
+with the same decoder, C the frozen UNI2-h with the same decoder. The run is
+named arm-encoder-size-balance-seed, e.g. A-resnet50-448-sample-s0, and writes
+to runs/<name>/:
 
     log.jsonl              one line per epoch: train loss, val MSE, patchiness error,
                            and epochs since the best val MSE
-    best.pt                weights from the epoch with the lowest val MSE
+    best.pt                weights from the epoch with the lowest val MSE (arm C: the
+                           decoder only, so UNI2-h's own weights are never copied)
     val_predictions.npz    that epoch's val predictions: pred (n, 14, 14), slide, name
 
 Val MSE is computed as score_floors does (tissue squares of each case, then
@@ -36,10 +38,24 @@ from her2patch.cases import load_cases
 from her2patch.data import make_loader
 from her2patch.floors import case_mse
 from her2patch.metrics import patchiness_errors, tile_metrics
-from her2patch.models import ResNetEncoder, StainMapModel, masked_mse
+from her2patch.models import UNI2H, StainMapModel, build_encoder, masked_mse
 
-ARMS = {"A": False, "B": True}  # arm: encoder frozen
+ARMS = {"A": False, "B": True, "C": True}  # arm: encoder frozen
 SIZES = {448: 2, 224: 4}  # input px: reduction of the central 896 px
+
+
+def resolve_encoder(arm, encoder):
+    """The encoder name for this arm: arm C is UNI2-h, arms A and B are ResNets (ResNet-50 by default)."""
+    default = UNI2H if arm == "C" else "resnet50"
+    encoder = encoder or default
+    if (arm == "C") != (encoder == UNI2H):
+        raise ValueError(f"arm {arm} cannot use encoder {encoder!r}")
+    return encoder
+
+
+def weights_to_save(model, arm):
+    """What best.pt holds: arm C keeps only the decoder, so UNI2-h's weights are never copied."""
+    return model.decoder.state_dict() if arm == "C" else model.state_dict()
 
 
 def pick_device():
@@ -82,7 +98,7 @@ def score_val(cases, predictions, real):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--arm", choices=sorted(ARMS), default="A")
-    parser.add_argument("--encoder", default="resnet50")
+    parser.add_argument("--encoder", default=None, help="default: resnet50 for arms A and B, uni2h for arm C")
     parser.add_argument("--size", type=int, choices=sorted(SIZES), default=448)
     parser.add_argument("--balance", choices=("sample", "loss"), default="sample")
     parser.add_argument("--seed", type=int, default=0)
@@ -100,6 +116,7 @@ def main():
     parser.add_argument("--tiles", type=Path, default=Path("data/her2match/tiles"))
     parser.add_argument("--out", type=Path, default=Path("runs"))
     args = parser.parse_args()
+    args.encoder = resolve_encoder(args.arm, args.encoder)
 
     name = f"{args.arm}-{args.encoder}-{args.size}-{args.balance}-s{args.seed}"
     out = args.out / name
@@ -116,7 +133,7 @@ def main():
                                augment=True, **common)
     val_loader = make_loader(val_cases, args.tiles, "val", args.batch_size, **common)
 
-    model = StainMapModel(ResNetEncoder(args.encoder), frozen=ARMS[args.arm]).to(device)
+    model = StainMapModel(build_encoder(args.encoder), frozen=ARMS[args.arm]).to(device)
     trainable = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trainable, lr=args.lr, weight_decay=args.weight_decay)
     print(f"{name} on {device}: {sum(p.numel() for p in trainable) / 1e6:.1f}M trainable parameters, "
@@ -155,7 +172,7 @@ def main():
         print("  val patchiness error:", {m: round(v, 4) for m, v in patchiness.items()}, flush=True)
         if val_mse < best:
             best = val_mse
-            torch.save(model.state_dict(), out / "best.pt")
+            torch.save(weights_to_save(model, args.arm), out / "best.pt")
             names = [Path(p).name for p in val_loader.dataset.paths]
             np.savez_compressed(out / "val_predictions.npz", pred=predictions,
                                 slide=val_loader.dataset.slides, name=np.array(names))

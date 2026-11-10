@@ -5,14 +5,80 @@ import torch
 
 from her2patch.cases import Case
 from her2patch.metrics import tile_metrics
-from her2patch.models import ResNetEncoder, StainMapModel, masked_mse
-from scripts.train import epochs_since_best, predict, score_val, should_stop
+from her2patch.models import Decoder, ResNetEncoder, StainMapModel, UNI2Encoder, masked_mse
+from scripts.train import epochs_since_best, predict, resolve_encoder, score_val, should_stop, weights_to_save
 
 
 def small_model(frozen=False):
     """ResNet-18 without pretrained weights, so tests never download anything."""
     torch.manual_seed(0)
     return StainMapModel(ResNetEncoder("resnet18", pretrained=False), frozen=frozen, width=16)
+
+
+def small_uni():
+    """The UNI2-h design shrunk to one block and without pretrained weights."""
+    torch.manual_seed(0)
+    return UNI2Encoder(pretrained=False, depth=1, embed_dim=32, num_heads=2)
+
+
+class FakeViT(torch.nn.Module):
+    """Stands in for the timm model: 9 huge prefix tokens, then patch tokens valued 100 * row + column."""
+
+    num_prefix_tokens = 9
+
+    def forward_features(self, x):
+        side = x.shape[-1] // 14
+        patches = torch.tensor([[100.0 * r + c] for r in range(side) for c in range(side)])
+        tokens = torch.cat([torch.full((9, 1), 1e6), patches])
+        return tokens.expand(len(x), -1, -1)
+
+
+class UNI2EncoderTest(unittest.TestCase):
+    def test_token_grid_is_resampled_to_the_resnet_sizes_at_448_and_224_px(self):
+        encoder = small_uni().eval()
+        for size, sides in ((448, (56, 28, 14)), (224, (28, 14, 7))):
+            features = encoder(torch.rand(2, 3, size, size))
+            self.assertEqual([tuple(f.shape[1:]) for f in features], [(32, s, s) for s in sides])
+
+    def test_prefix_tokens_are_dropped_and_rows_and_columns_keep_their_places(self):
+        encoder = small_uni()
+        encoder.net = FakeViT()
+        grid = encoder(torch.rand(1, 3, 448, 448))[1][0, 0]
+        self.assertLess(float(grid.max()), 4000)
+        self.assertLess(float(grid[0, 0]), float(grid[0, -1]))
+        self.assertLess(float(grid[0, -1]), float(grid[-1, 0]))
+
+    def test_frozen_model_gives_a_14_by_14_map_and_only_the_decoder_learns(self):
+        model = StainMapModel(small_uni(), frozen=True, width=16).train()
+        self.assertFalse(model.encoder.training)
+        for size in (448, 224):
+            self.assertEqual(tuple(model(torch.rand(2, 3, size, size)).shape), (2, 14, 14))
+        model(torch.rand(2, 3, 448, 448)).sum().backward()
+        self.assertTrue(all(p.grad is None for p in model.encoder.parameters()))
+        self.assertTrue(all(p.grad is not None for p in model.decoder.parameters()))
+
+    def test_decoder_is_a_similar_size_to_the_resnet_50_one(self):
+        count = lambda channels: sum(p.numel() for p in Decoder(channels).parameters())
+        self.assertAlmostEqual(count((512, 1024, 2048)) / 1e6, 1.64, places=1)
+        self.assertAlmostEqual(count((1536, 1536, 1536)) / 1e6, 1.77, places=1)
+
+
+class ArmSettingsTest(unittest.TestCase):
+    def test_each_arm_gets_its_default_encoder(self):
+        self.assertEqual(resolve_encoder("A", None), "resnet50")
+        self.assertEqual(resolve_encoder("B", "resnet18"), "resnet18")
+        self.assertEqual(resolve_encoder("C", None), "uni2h")
+
+    def test_arm_and_encoder_must_match(self):
+        with self.assertRaises(ValueError):
+            resolve_encoder("C", "resnet50")
+        with self.assertRaises(ValueError):
+            resolve_encoder("A", "uni2h")
+
+    def test_arm_c_saves_only_the_decoder(self):
+        model = StainMapModel(small_uni(), frozen=True, width=16)
+        self.assertEqual(set(weights_to_save(model, "C")), set(model.decoder.state_dict()))
+        self.assertEqual(set(weights_to_save(model, "B")), set(model.state_dict()))
 
 
 class ResNetEncoderTest(unittest.TestCase):
