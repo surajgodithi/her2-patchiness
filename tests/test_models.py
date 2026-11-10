@@ -6,7 +6,7 @@ import torch
 from her2patch.cases import Case
 from her2patch.metrics import tile_metrics
 from her2patch.models import ResNetEncoder, StainMapModel, masked_mse
-from scripts.train import epochs_since_best, predict, score_val
+from scripts.train import epochs_since_best, predict, score_val, should_stop
 
 
 def small_model(frozen=False):
@@ -92,6 +92,22 @@ class EpochsSinceBestTest(unittest.TestCase):
         # rounded val MSE of the first 9 epochs of the 2026-11-09 arm A run; best at epoch 4
         mses = [0.0241, 0.0372, 0.0374, 0.0188, 0.0254, 0.0435, 0.0398, 0.0426, 0.0378]
         self.assertEqual([epochs_since_best(mses[:n]) for n in range(1, 10)], [0, 1, 2, 0, 1, 2, 3, 4, 5])
+
+
+class ShouldStopTest(unittest.TestCase):
+    def test_arm_a_seed_1_runs_to_epoch_10_before_stopping(self):
+        # rounded val MSE of the 2026-11-09 arm A seed 1 run: best at epoch 1, stopped after epoch 6 without a minimum
+        mses = [0.0287, 0.0406, 0.0455, 0.0339, 0.0503, 0.0376, 0.04, 0.04, 0.04, 0.04]
+        self.assertTrue(should_stop(mses[:6], patience=5, min_epochs=0))
+        self.assertEqual([should_stop(mses[:n], 5, 10) for n in range(6, 11)], [False] * 4 + [True])
+
+    def test_a_late_best_still_needs_patience_epochs_after_it(self):
+        mses = [0.05] * 9 + [0.02] + [0.03] * 4
+        self.assertFalse(should_stop(mses, 5, 10))
+        self.assertTrue(should_stop(mses + [0.03], 5, 10))
+
+    def test_patience_0_never_stops(self):
+        self.assertFalse(should_stop([0.01] + [0.05] * 30, 0, 10))
 
 
 class ScoreValTest(unittest.TestCase):
