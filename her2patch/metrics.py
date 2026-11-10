@@ -156,3 +156,66 @@ def patchiness_errors(case, prediction, real=None):
             error = np.where(flat, np.nan, error)
         errors[name] = float(np.nanmean(error)) if np.isfinite(error).any() else float("nan")
     return errors
+
+
+# Within-case correlation, Tuhin's definitions 2026-11-10 for Suraj to confirm
+# (docs/project-brief.md, "Open definitions"). A reported metric, never used to pick epochs.
+
+CONSTANT_SD = 1e-6  # OD; a predicted map with SD below this is constant (rounding aside) and scores 0
+
+
+def ranks(values):
+    """Ranks from 1, ties sharing their mean rank, for Spearman's correlation."""
+    values = np.asarray(values, dtype=np.float64)
+    order = np.argsort(values, kind="stable")
+    sorted_values = values[order]
+    starts = np.r_[0, np.flatnonzero(np.diff(sorted_values)) + 1]
+    ends = np.r_[starts[1:], len(values)]
+    tied_rank = (starts + ends + 1) / 2  # mean of the ranks starts+1 .. ends
+    out = np.empty(len(values))
+    out[order] = np.repeat(tied_rank, ends - starts)
+    return out
+
+
+def pearson(predicted, real):
+    """Pearson's r of two 1-d arrays. The caller rules out a flat real map; a constant prediction scores 0."""
+    p = np.asarray(predicted, dtype=np.float64) - np.mean(predicted)
+    r = np.asarray(real, dtype=np.float64) - np.mean(real)
+    if np.sqrt(np.mean(p**2)) < CONSTANT_SD:
+        return 0.0
+    return float((p * r).sum() / np.sqrt((p**2).sum() * (r**2).sum()))
+
+
+def within_case_correlation(case, prediction):
+    """Correlation of predicted and real DAB inside one case, over tissue squares.
+
+    Headline: Pearson's r over all the case's tissue squares pooled. Checks:
+    Spearman's rho, pooled the same way, and Pearson's r per tile averaged over
+    the case's tiles. Every case is scored for the pooled values (Tuhin's
+    choice 2026-11-10: the 0.0075 flat cutoff was set on tiles, and would leave
+    out half the val cases, a 2+ case among them); only a real map with no
+    variation at all (SD below CONSTANT_SD) gives NaN. The per-tile check skips
+    tiles whose real map is flat (SD below 0.0075), as Moran's I does. A constant
+    prediction scores 0. Also returns how many tiles the per-tile check scored.
+    """
+    tissue = case.tissue
+    real, pred = case.dab[tissue].astype(np.float64), prediction[tissue].astype(np.float64)
+    out = {"within-case r": np.nan, "check: within-case Spearman": np.nan, "check: per-tile r": np.nan}
+    if real.std() >= CONSTANT_SD:
+        out["within-case r"] = pearson(pred, real)
+        out["check: within-case Spearman"] = pearson(ranks(pred), ranks(real))
+    scored = ~is_flat(case.dab, tissue)
+    per_tile = [pearson(prediction[i][tissue[i]], case.dab[i][tissue[i]]) for i in np.flatnonzero(scored)]
+    if per_tile:
+        out["check: per-tile r"] = float(np.mean(per_tile))
+    out["tiles scored per tile"] = int(scored.sum())
+    return {k: v if k == "tiles scored per tile" else float(v) for k, v in out.items()}
+
+
+def mean_correlation(per_case):
+    """Mean over cases of each correlation, leaving out cases where it is NaN, and how many were left out."""
+    names = [k for k in per_case[0] if k != "tiles scored per tile"]
+    means = {k: float(np.nanmean([c[k] for c in per_case])) if any(np.isfinite(c[k]) for c in per_case)
+             else float("nan") for k in names}
+    means["cases left out"] = int(sum(np.isnan(c["within-case r"]) for c in per_case))
+    return means

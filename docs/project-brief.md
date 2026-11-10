@@ -44,7 +44,19 @@ Suraj decides these. Ask before acting on any of them.
 
 For each of these, propose options and wait for a decision.
 
-- None open. The flat cutoff, the Moran epsilon and the strong cutoff were decided on 2026-10-28; see "Definitions" under "Fixed design".
+- The flat cutoff, the Moran epsilon and the strong cutoff were decided on 2026-10-28; see "Definitions" under "Fixed design".
+- Patchiness loss (Tuhin's proposals 2026-11-10; each is an option in `her2patch/losses.py` and `scripts/train.py`, and the defaults are proposals, not decisions):
+  - Local Moran's I: Anselin's form, each map divided by its own tile variance plus epsilon (`--moran-variance own`), or both by the real map's (`real`).
+  - Spread: local SD, sqrt(variance + epsilon), so it has the same units as the local mean (`--spread sd`), or local variance as in the proposal (`var`).
+  - Partial windows: tissue squares only, stopping at the tile edge; a square counts if its window holds at least 3 tissue squares (`--min-window 3`).
+  - Warm-up: MSE only for the first 2 epochs (`--warmup-epochs 2`).
+  - Best epoch and early stopping for arm D: val MSE as for the baselines (`--select val_mse`), or the val patchiness loss (`val_loss`).
+  - How a and b are set: scale each term to MSE's size, then a small grid on val. This still needs a rule for choosing, since there is no combined score.
+  - Run name for arm D, e.g. `DA-resnet50-448-sample-a1-b0p5-s0` (base arm after the D; p for a decimal point).
+- Within-case correlation (the plan's week 4 go or no-go check; Tuhin's choices 2026-11-10, built in `her2patch/metrics.py`, for Suraj to confirm). Reported only, never used to pick epochs.
+  - Pearson's r between predicted and real DAB over all of a case's tissue squares pooled, then averaged over cases. Checks: Spearman's rho pooled the same way, and Pearson's r per tile averaged over the case's tiles.
+  - Every case is scored for the pooled values; only a real map with no variation at all (SD below 1e-6) would be left out. The 0.0075 cutoff was set on tiles, and at the case level it would leave out 3 of the 6 val cases (wsi002 and wsi022, both 0, and wsi025, 2+, case SD 0.0062). The per-tile check skips tiles whose real map is flat (SD below 0.0075), as Moran's I does. A constant prediction (SD below 1e-6) scores 0.
+  - The bar is the hematoxylin floor's mean within-case r. The two constant floors score 0, so beating them only means r above 0.
 
 ## Data on disk
 
@@ -100,6 +112,10 @@ The model is `her2patch/models.py` (ResNet encoder and the shared decoder) and t
 
 On AWS, `scripts/sagemaker_launch.py` starts the same training as a SageMaker job, from committed code only, after `aws login --profile her2`: for example `uv run python -m scripts.sagemaker_launch --arm A --max-steps 300`. Inside the job, `scripts/sagemaker_entry.py` unpacks the H&E tiles, installs the `uv.lock` packages and runs `scripts.train` with 4 workers. Run files are copied to the S3 bucket while the job runs; the launcher prints the commands to follow the log, fetch the files and stop the job. Each job stops after 12 hours unless `--max-hours` says otherwise. Measured on 2026-11-09 (one 300-step arm A check): 0.34 s per step and 27 s of val scoring on ml.g6.xlarge, about 4.6 minutes per epoch, plus about 3.5 billed minutes of setup per job. Arm B (frozen) takes about 94 s of training per epoch, about 2 minutes per epoch with val scoring.
 
+The patchiness loss is `her2patch/losses.py`: MSE, plus a times the L1 difference in local Moran's I, plus b times the L1 difference in local mean and spread over a 5-square window, all over tissue squares, with the Moran term dropped on tiles whose real map is flat. Its undecided options are under "Open definitions". Arm D is `scripts/train.py --arm D --base A --moran-weight a --stats-weight b` (also through the SageMaker launcher, for base arms A and B). Every run now logs each loss term on train and val, whatever its weights.
+
+Within-case correlation is printed for the floors by `score_floors` and logged each epoch by `train.py` (`val_correlation`). `uv run python -m scripts.score_runs <run folders>` scores finished runs from their `val_predictions.npz`, next to the hematoxylin floor.
+
 ## Changes since the plan
 
 Add a dated line here whenever something in the plan PDF stops being true.
@@ -122,6 +138,8 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-11-09: AWS refused the EC2 GPU quota increase, so training runs as SageMaker training jobs on ml.g6.xlarge; see "Training" and "Code and labels". An appeal is drafted but not yet known to be sent.
 - 2026-11-09: Early stopping with a patience of 5 epochs on val MSE is added, never before epoch 10; see "Training". The first full arm A run (seed 0) ran all 20 epochs without it; arm B seed 0 and arm A seeds 1 and 2 ran with patience but no minimum.
 - 2026-11-09: Arms A and B (ResNet-50, 448 px, equal sampling) are trained with three seeds each and scored on val; see the session note `docs/sessions/2026-11-09-arms-a-b-runs.md`. Test is still held back.
+- 2026-11-10: The patchiness loss and arm D are built, with unit tests including a gradient check (the plan's week 5 code). Its open options are under "Open definitions"; a and b are not set yet, and arm D has not been trained.
+- 2026-11-10: Within-case correlation is built and scored for the floors; see "Open definitions". The six finished A and B runs are not scored yet. The plan's go or no-go check against the case-mean floor becomes a check against the hematoxylin floor, since the case-mean floor scores 0.
 
 ## Working rules
 

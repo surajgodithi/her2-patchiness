@@ -7,6 +7,10 @@ ml.g6.xlarge (NVIDIA L4), billed only while a job runs (docs/project-brief.md,
 
     uv run python -m scripts.sagemaker_launch --arm A --max-steps 300   # short check
     uv run python -m scripts.sagemaker_launch --arm A --epochs 20
+    uv run python -m scripts.sagemaker_launch --arm D --base A --moran-weight 1 --stats-weight 1
+
+Arm C, and arm D on C, are not launched here yet: a job has no way to get the
+gated UNI2-h weights.
 
 The code at HEAD is packed and uploaded, and the job runs
 scripts/sagemaker_entry.py, which installs the uv.lock packages and calls
@@ -27,6 +31,8 @@ import re
 import subprocess
 import tempfile
 from datetime import datetime, timezone
+
+from scripts.train import run_name as train_run_name
 
 IMAGE = "763104351884.dkr.ecr.us-east-1.amazonaws.com/pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker"
 ROLE = "her2patch-sagemaker"
@@ -73,7 +79,16 @@ def training_request(job, train_args, bucket, role_arn, code_uri, region, instan
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--arm", choices=("A", "B"), default="A")
+    parser.add_argument("--arm", choices=("A", "B", "D"), default="A")
+    parser.add_argument("--base", choices=("A", "B"), default=None, help="arm D: the baseline arm it retrains")
+    parser.add_argument("--moran-weight", type=float, default=0.0, help="as in scripts.train")
+    parser.add_argument("--stats-weight", type=float, default=0.0, help="as in scripts.train")
+    parser.add_argument("--warmup-epochs", type=int, default=2, help="as in scripts.train")
+    parser.add_argument("--window", type=int, default=5, help="as in scripts.train")
+    parser.add_argument("--spread", choices=("sd", "var"), default="sd", help="as in scripts.train")
+    parser.add_argument("--moran-variance", choices=("own", "real"), default="own", help="as in scripts.train")
+    parser.add_argument("--min-window", type=int, default=3, help="as in scripts.train")
+    parser.add_argument("--select", choices=("val_mse", "val_loss"), default="val_mse", help="as in scripts.train")
     parser.add_argument("--encoder", default="resnet50")
     parser.add_argument("--size", type=int, choices=(448, 224), default=448)
     parser.add_argument("--balance", choices=("sample", "loss"), default="sample")
@@ -87,6 +102,8 @@ def main():
     parser.add_argument("--profile", default="her2")
     parser.add_argument("--region", default="us-east-1")
     args = parser.parse_args()
+    if (args.arm == "D") != (args.base is not None):
+        raise SystemExit("--base is needed for arm D, and only for arm D")
 
     if run("git", "status", "--porcelain"):
         raise SystemExit("commit or stash your changes first: the job runs the code at HEAD")
@@ -100,8 +117,12 @@ def main():
                   "min-epochs": args.min_epochs}
     if args.max_steps:
         train_args["max-steps"] = args.max_steps
-    run_name = f"{args.arm}-{args.encoder}-{args.size}-{args.balance}-s{args.seed}"
-    job = job_name(run_name, datetime.now(timezone.utc))
+    if args.arm == "D":
+        train_args.update({"base": args.base, "moran-weight": args.moran_weight, "stats-weight": args.stats_weight,
+                           "warmup-epochs": args.warmup_epochs, "window": args.window, "spread": args.spread,
+                           "moran-variance": args.moran_variance, "min-window": args.min_window})
+    train_args["select"] = args.select
+    job = job_name(train_run_name(args), datetime.now(timezone.utc))
 
     code_uri = f"s3://{bucket}/code/{commit}.tar.gz"
     with tempfile.NamedTemporaryFile(suffix=".tar.gz") as archive:

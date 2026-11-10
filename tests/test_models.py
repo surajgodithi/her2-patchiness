@@ -6,7 +6,10 @@ import torch
 from her2patch.cases import Case
 from her2patch.metrics import tile_metrics
 from her2patch.models import Decoder, ResNetEncoder, StainMapModel, UNI2Encoder, masked_mse
-from scripts.train import epochs_since_best, predict, resolve_encoder, score_val, should_stop, weights_to_save
+from argparse import Namespace
+
+from scripts.train import (base_arm, epochs_since_best, loss_weights, predict, resolve_encoder, run_name, score_val,
+                           should_stop, val_loss, weights_to_save)
 
 
 def small_model(frozen=False):
@@ -185,10 +188,52 @@ class ScoreValTest(unittest.TestCase):
             cases.append(Case(slide=slide, split="val", score="3+", dab=dab, hema=np.zeros_like(dab),
                               tissue=np.ones((n, 14, 14), dtype=bool), name=np.array([f"t{i}" for i in range(n)])))
         real = {c.slide: tile_metrics(c.dab, c.tissue) for c in cases}
-        mse, per_case, patchiness = score_val(cases, np.concatenate([c.dab for c in cases]), real)
+        mse, per_case, patchiness, correlation = score_val(cases, np.concatenate([c.dab for c in cases]), real)
+        self.assertAlmostEqual(correlation["within-case r"], 1.0, places=6)
+        self.assertEqual(correlation["cases left out"], 0)
         self.assertEqual(mse, 0.0)
         self.assertEqual(per_case, {"wsi001": 0.0, "wsi002": 0.0})
         self.assertTrue(all(v == 0.0 or np.isnan(v) for v in patchiness.values()))
+
+
+    def test_val_loss_is_zero_for_perfect_predictions_and_averages_cases(self):
+        rng = np.random.default_rng(1)
+        cases = []
+        for slide, n in ((1, 3), (2, 2)):
+            dab = rng.uniform(0, 0.5, (n, 14, 14)).astype(np.float32)
+            cases.append(Case(slide=slide, split="val", score="3+", dab=dab, hema=np.zeros_like(dab),
+                              tissue=np.ones((n, 14, 14), dtype=bool), name=np.array([f"t{i}" for i in range(n)])))
+        perfect = val_loss(cases, np.concatenate([c.dab for c in cases]), 1.0, 1.0)
+        self.assertEqual(set(perfect), {"total", "mse", "moran", "stats"})
+        self.assertTrue(all(v == 0.0 for v in perfect.values()))
+        # Case 1 is off by 0.1 everywhere, case 2 is perfect: the MSE is averaged over cases, not tiles.
+        shifted = np.concatenate([cases[0].dab + 0.1, cases[1].dab])
+        self.assertAlmostEqual(val_loss(cases, shifted, 0, 0)["mse"], 0.01 / 2, places=6)
+
+
+class ArmDTest(unittest.TestCase):
+    def args(self, **kw):
+        base = dict(arm="D", base="A", encoder="resnet50", size=448, balance="sample", moran_weight=1.0,
+                    stats_weight=0.5, seed=2)
+        return Namespace(**{**base, **kw})
+
+    def test_run_names(self):
+        self.assertEqual(run_name(self.args()), "DA-resnet50-448-sample-a1-b0p5-s2")
+        self.assertEqual(run_name(self.args(arm="A", base=None)), "A-resnet50-448-sample-s2")
+
+    def test_base_arm(self):
+        self.assertEqual(base_arm("D", "C"), "C")
+        self.assertEqual(base_arm("B", None), "B")
+        with self.assertRaises(ValueError):
+            base_arm("D", None)
+        with self.assertRaises(ValueError):
+            base_arm("A", "B")
+
+    def test_loss_weights_are_zero_for_baselines_and_during_warm_up(self):
+        self.assertEqual(loss_weights("A", 5, 1.0, 2.0, 2), (0.0, 0.0))
+        self.assertEqual(loss_weights("D", 2, 1.0, 2.0, 2), (0.0, 0.0))
+        self.assertEqual(loss_weights("D", 3, 1.0, 2.0, 2), (1.0, 2.0))
+        self.assertEqual(loss_weights("D", 1, 1.0, 2.0, 0), (1.0, 2.0))
 
 
 if __name__ == "__main__":
