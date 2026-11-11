@@ -4,8 +4,8 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.sagemaker_entry import nvidia_lib_dirs, train_command, uv_env
-from scripts.sagemaker_launch import ENTRY, job_name, training_request
+from scripts.sagemaker_entry import hf_token_env, nvidia_lib_dirs, train_command, uv_env
+from scripts.sagemaker_launch import ENTRY, HF_SECRET, job_environment, job_name, launch_encoder, training_request
 
 
 class JobNameTest(unittest.TestCase):
@@ -41,6 +41,42 @@ class TrainingRequestTest(unittest.TestCase):
 
     def test_entry_script_exists(self):
         self.assertTrue((Path(__file__).resolve().parents[1] / ENTRY).is_file())
+
+    def test_no_environment_unless_given(self):
+        self.assertNotIn("Environment", self.request)
+        request = training_request("job-1", {"arm": "C"}, "bucket", "arn:role", "s3://c", "us-east-1",
+                                   "ml.g6.xlarge", 12, "abc", environment={"HF_TOKEN_SECRET": HF_SECRET})
+        self.assertEqual(request["Environment"], {"HF_TOKEN_SECRET": HF_SECRET})
+
+
+class ArmCLaunchTest(unittest.TestCase):
+    def test_each_arm_gets_its_encoder(self):
+        self.assertEqual(launch_encoder("A", None, None), "resnet50")
+        self.assertEqual(launch_encoder("C", None, None), "uni2h")
+        self.assertEqual(launch_encoder("D", "C", None), "uni2h")
+        self.assertEqual(launch_encoder("D", "B", None), "resnet50")
+        with self.assertRaises(ValueError):
+            launch_encoder("C", None, "resnet50")
+        with self.assertRaises(ValueError):
+            launch_encoder("D", None, None)
+
+    def test_only_uni2h_jobs_get_the_secret_name_and_never_a_token(self):
+        self.assertEqual(job_environment("resnet50"), {})
+        env = job_environment("uni2h")
+        self.assertEqual(env["HF_TOKEN_SECRET"], HF_SECRET)
+        self.assertNotIn("HF_TOKEN", env)
+        self.assertTrue(env["HF_HOME"].startswith("/opt/ml/"))  # weights land on the job's 50 GB volume
+
+
+class HfTokenEnvTest(unittest.TestCase):
+    def test_token_is_fetched_from_the_named_secret(self):
+        asked = []
+        env = hf_token_env({"HF_TOKEN_SECRET": "her2patch/hf-token"}, fetch=lambda name: asked.append(name) or "tok")
+        self.assertEqual(env, {"HF_TOKEN": "tok"})
+        self.assertEqual(asked, ["her2patch/hf-token"])
+
+    def test_nothing_is_fetched_without_a_secret_name(self):
+        self.assertEqual(hf_token_env({}, fetch=lambda name: self.fail("fetched")), {})
 
 
 class UvEnvTest(unittest.TestCase):
