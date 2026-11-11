@@ -8,9 +8,13 @@ ml.g6.xlarge (NVIDIA L4), billed only while a job runs (docs/project-brief.md,
     uv run python -m scripts.sagemaker_launch --arm A --max-steps 300   # short check
     uv run python -m scripts.sagemaker_launch --arm A --epochs 20
     uv run python -m scripts.sagemaker_launch --arm D --base A --moran-weight 1 --stats-weight 1
+    uv run python -m scripts.sagemaker_launch --arm C --max-steps 300   # UNI2-h
 
-Arm C, and arm D on C, are not launched here yet: a job has no way to get the
-gated UNI2-h weights.
+UNI2-h's weights are gated on Hugging Face, so a UNI2-h job (arm C, or arm D
+on C) gets only the name of the AWS secret that holds Suraj's read-only
+Hugging Face token, never the token itself; sagemaker_entry.py reads the
+secret when the job starts. The weights download from Hugging Face into the
+job and are never copied elsewhere.
 
 The code at HEAD is packed and uploaded, and the job runs
 scripts/sagemaker_entry.py, which installs the uv.lock packages and calls
@@ -22,7 +26,9 @@ job is stopped after --max-hours.
 One-time AWS setup, done 2026-11-09 in us-east-1: bucket her2patch-<account>
 holding data/he_tiles.tar (the H&E tiles folder as a tar), data/labels/ and
 data/HER2match_scores.csv; IAM role her2patch-sagemaker, which SageMaker
-assumes to read and write that bucket.
+assumes to read and write that bucket. Added 2026-11-10: secret
+her2patch/hf-token (the Hugging Face token, stored by Suraj) and the role's
+policy her2patch-hf-token, which can read that one secret only.
 """
 
 import argparse
@@ -32,11 +38,14 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 
-from scripts.train import run_name as train_run_name
+from her2patch.models import UNI2H
+from scripts.train import base_arm, resolve_encoder, run_name as train_run_name
 
 IMAGE = "763104351884.dkr.ecr.us-east-1.amazonaws.com/pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker"
 ROLE = "her2patch-sagemaker"
 ENTRY = "scripts/sagemaker_entry.py"
+HF_SECRET = "her2patch/hf-token"
+HF_HOME = "/opt/ml/input/hf"  # on the job's 50 GB volume
 
 
 def run(*cmd):
@@ -51,7 +60,18 @@ def job_name(run_name, now):
     return name
 
 
-def training_request(job, train_args, bucket, role_arn, code_uri, region, instance, max_hours, commit):
+def launch_encoder(arm, base, encoder):
+    """The encoder a job uses: as scripts.train resolves it, so a bad arm, base or encoder fails before launch."""
+    return resolve_encoder(base_arm(arm, base), encoder)
+
+
+def job_environment(encoder):
+    """Environment variables for the job: for UNI2-h, the secret's name (not the token) and where weights go."""
+    return {"HF_TOKEN_SECRET": HF_SECRET, "HF_HOME": HF_HOME} if encoder == UNI2H else {}
+
+
+def training_request(job, train_args, bucket, role_arn, code_uri, region, instance, max_hours, commit,
+                     environment=None):
     """The create-training-job request. Hyperparameters are JSON strings, as SageMaker's script mode expects."""
     hyperparameters = {
         "sagemaker_program": ENTRY,
@@ -59,7 +79,7 @@ def training_request(job, train_args, bucket, role_arn, code_uri, region, instan
         "sagemaker_region": region,
         **train_args,
     }
-    return {
+    request = {
         "TrainingJobName": job,
         "AlgorithmSpecification": {"TrainingImage": IMAGE, "TrainingInputMode": "File"},
         "RoleArn": role_arn,
@@ -75,12 +95,15 @@ def training_request(job, train_args, bucket, role_arn, code_uri, region, instan
         "StoppingCondition": {"MaxRuntimeInSeconds": int(max_hours * 3600)},
         "Tags": [{"Key": "project", "Value": "her2patch"}, {"Key": "commit", "Value": commit}],
     }
+    if environment:
+        request["Environment"] = environment
+    return request
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--arm", choices=("A", "B", "D"), default="A")
-    parser.add_argument("--base", choices=("A", "B"), default=None, help="arm D: the baseline arm it retrains")
+    parser.add_argument("--arm", choices=("A", "B", "C", "D"), default="A")
+    parser.add_argument("--base", choices=("A", "B", "C"), default=None, help="arm D: the baseline arm it retrains")
     parser.add_argument("--moran-weight", type=float, default=0.0, help="as in scripts.train")
     parser.add_argument("--stats-weight", type=float, default=0.0, help="as in scripts.train")
     parser.add_argument("--warmup-epochs", type=int, default=2, help="as in scripts.train")
@@ -89,7 +112,7 @@ def main():
     parser.add_argument("--moran-variance", choices=("own", "real"), default="own", help="as in scripts.train")
     parser.add_argument("--min-window", type=int, default=3, help="as in scripts.train")
     parser.add_argument("--select", choices=("val_mse", "val_loss"), default="val_mse", help="as in scripts.train")
-    parser.add_argument("--encoder", default="resnet50")
+    parser.add_argument("--encoder", default=None, help="as in scripts.train")
     parser.add_argument("--size", type=int, choices=(448, 224), default=448)
     parser.add_argument("--balance", choices=("sample", "loss"), default="sample")
     parser.add_argument("--seed", type=int, default=0)
@@ -102,8 +125,10 @@ def main():
     parser.add_argument("--profile", default="her2")
     parser.add_argument("--region", default="us-east-1")
     args = parser.parse_args()
-    if (args.arm == "D") != (args.base is not None):
-        raise SystemExit("--base is needed for arm D, and only for arm D")
+    try:
+        args.encoder = launch_encoder(args.arm, args.base, args.encoder)
+    except ValueError as e:
+        raise SystemExit(str(e))
 
     if run("git", "status", "--porcelain"):
         raise SystemExit("commit or stash your changes first: the job runs the code at HEAD")
@@ -130,7 +155,8 @@ def main():
         run(*aws, "s3", "cp", "--quiet", archive.name, code_uri)
 
     request = training_request(job, train_args, bucket, f"arn:aws:iam::{account}:role/{ROLE}", code_uri,
-                               args.region, args.instance, args.max_hours, commit)
+                               args.region, args.instance, args.max_hours, commit,
+                               environment=job_environment(args.encoder))
     with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
         json.dump(request, f)
         f.flush()

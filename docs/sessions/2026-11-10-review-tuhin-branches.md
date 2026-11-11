@@ -9,6 +9,8 @@ Suraj: catch up on Tuhin's `uni2h-arm` and `patchiness-loss` branches, check whe
 - `main` fast-forwarded to Tuhin's `patchiness-loss` (`40f8b67`), which includes `uni2h-arm`. `uv sync` added `timm`; 121 tests pass on `main`.
 - `docs/project-brief.md`: the decisions below moved into "Fixed design" (Models, Training, Loss, Definitions); "Open decisions" gains arm D's base and the second-encoder option; "Open definitions" keeps only a and b and arm D naming; a dated line.
 - `scripts/train.py`: `selection_value` makes arm D's warm-up epochs infinite for selection, so they are never the best epoch, save no `best.pt`, and patience counts from the first epoch after warm-up. A run that ends inside its warm-up saves no `best.pt`; short checks should use `--warmup-epochs 0`. `tests/test_models.py`: 3 tests; 124 pass. Not run end to end (no arm D training run yet).
+- `scripts/sagemaker_launch.py`, `scripts/sagemaker_entry.py`: arm C (and arm D on C) can launch. UNI2-h jobs get only the secret's name (`HF_TOKEN_SECRET`); the entry script reads the token with the container's boto3 and passes it to training as `HF_TOKEN`, never printed. Weights download to `/opt/ml/input/hf`. The encoder is resolved as `scripts.train` does, so a wrong arm or encoder fails before launch. `tests/test_sagemaker.py`: 5 tests; 129 pass.
+- AWS, outside git: secret `her2patch/hf-token` (Suraj stored the token himself; Claude never saw it) and inline policy `her2patch-hf-token` on role `her2patch-sagemaker`, `secretsmanager:GetSecretValue` on that secret only.
 - This note. Check scripts were scratch files, not committed.
 
 ## Commands run and results
@@ -34,7 +36,7 @@ Approved by Suraj, 2026-11-10:
 - Arm D on a second encoder: after arm D's results, if budget allows, run the chosen a and b on one more encoder (arm B is cheapest), three seeds, no new grid, to see whether the loss helps beyond one encoder. A small change to the fixed design ("the best baseline encoder" only); decide after arm D. A full grid on every arm was ruled out on cost, mainly arm C. Baselines A, B and C stay MSE-only either way, as the control.
 - Colour augmentation: may help with slide colour differences, but cannot add strongly stained cases. A design change; not decided.
 - Does the hematoxylin floor's high r on the HER2 0 cases come from crosstalk in colour deconvolution? Not checked.
-- How AWS jobs get the UNI2-h weights (a Hugging Face token passed as a secret, not in code). Not set up.
+- Arm C on AWS is not run yet, so these are untested there: the container's boto3, the token's access to UNI2-h, and the download.
 
 ## Next steps
 
