@@ -41,10 +41,10 @@ Approved by Suraj, 2026-11-10:
 - Loss options: own variance in local Moran's I, local SD for spread, at least 3 tissue squares per window, 2 warm-up epochs.
 - Within-case correlation as Tuhin defined it; the bar is the hematoxylin floor.
 - Baselines A, B and C stay MSE-only, as the control.
+- Arm C stays 32-bit (no bf16), since runs likely stop at 10 to 15 epochs; jobs get a 20 hour cap. Three seeds at 448 px, launched one after another.
 
 ## Open questions
 
-- How to make arm C fit: bf16 for the frozen encoder (speed-up not measured), a longer job cap, scoring val less often, or 224 px. Not decided.
 - 448 px for arms C and D: proposed, not decided.
 - Which base arm D retrains; how to set a and b and choose among them; arm D naming.
 - Arm D on a second encoder (arm B, three seeds, no new grid), if budget allows; decide after arm D.
@@ -52,6 +52,5 @@ Approved by Suraj, 2026-11-10:
 
 ## Next steps
 
-1. Suraj picks how to speed up arm C; then a 300-step check to compare with the one above.
-2. Arm C, three seeds.
-3. Measure each loss term on arm A's `best.pt` to scale a and b; short arm D check.
+1. Arm C, three seeds at 448 px (running; about 9 to 13 h and $10 to $16 each, estimated).
+2. Measure each loss term on arm A's `best.pt` to scale a and b; short arm D check.
