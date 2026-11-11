@@ -15,6 +15,19 @@ Suraj: catch up on Tuhin's `uni2h-arm` and `patchiness-loss` branches, check whe
 
 ## Commands run and results
 
+In short, for Tuhin: arm A learns the 3+ cases and paints false stain on the low ones, even on train, so it is the loss and the data, not overfitting; best epoch stays mean val MSE (reasons under Decisions); 224 px hurts arm A and barely moves arm B, so 448 px looks like the size to carry forward; arm C now launches on AWS and its first check is running.
+
+- 224 px runs, three seeds per arm, all completed (commit `80bc9af`; arm B seeds 1 and 2 at `a4f8825`, same training code). Billed 5,494 s in all, about $1.72; arm A about 63 s of training per epoch, arm B 640 to 867 s per job. Best epoch by val MSE, mean ± SD:
+
+| | Val MSE | Strong | Isl. count | Isl. size | Moran | Prox. | Within-case r |
+|---|---|---|---|---|---|---|---|
+| A 448 | 0.020 ± 0.002 | 0.031 | 0.394 | 4.70 | 0.175 | 0.080 | 0.250 ± 0.025 |
+| A 224 | 0.034 ± 0.005 | 0.050 | 0.449 | 6.42 | 0.185 | 0.100 | 0.205 ± 0.064 |
+| B 448 | 0.028 ± 0.001 | 0.047 | 0.587 | 5.73 | 0.175 | 0.119 | 0.296 ± 0.012 |
+| B 224 | 0.030 ± 0.004 | 0.048 | 0.606 | 6.93 | 0.178 | 0.116 | 0.265 ± 0.032 |
+
+- Arm A is worse at 224 px on every measure; its val MSE equals the true case-mean floor (0.034) and its within-case r drops below the hematoxylin floor (0.236), mostly through wsi013 (r 0.46 to 0.60, against about 0.73 at 448). Arm B at 224 px is within seed spread on most measures, a little worse on island size and r. A guess, not tested: the fine-tuned encoder uses the finer detail and the frozen one does not.
+- Arm C check `C-uni2h-448-sample-s0-20261111-010246` (300 steps, 448 px, 2 h cap), started 17:02: tiles 15 s, packages 42 s, Hugging Face token read from the secret at 43 s. Download, speed and val not known when this was written.
 - `git fetch`: `main` had nothing new. `origin/patchiness-loss` (`40f8b67`) sits on `origin/uni2h-arm` (`abc83d0`), which sits on `main`. Unit tests in a temporary copy of each: 86 pass (`uni2h-arm`), 121 pass (`patchiness-loss`).
 - `scripts.score_runs` (Tuhin's branch) on the six A and B runs, within-case r on val: hematoxylin floor 0.236; arm A 0.250 ± 0.025; arm B 0.296 ± 0.012. Per case, arm A gets 0.71 to 0.75 on wsi013 (3+) and −0.01 to 0.41 on the other five; shuffling predictions between tiles within a case gives about 0. So both arms pass the go or no-go check, but only through wsi013.
 - Arm A seed 0 `best.pt` over the train tiles (Suraj's Mac, about 5.5 min): within-case r 0.93 (wsi010, 3+) and 0.80 (wsi005, 3+), but 0.03 to 0.17 on the 0, 1+ and 2+ cases. On those it predicts 2 to 5 times the real mean DAB, with a much wider spread. It never learned the low cases, even on train: underfitting, not overfitting.
@@ -36,10 +49,11 @@ Approved by Suraj, 2026-11-10:
 - Arm D on a second encoder: after arm D's results, if budget allows, run the chosen a and b on one more encoder (arm B is cheapest), three seeds, no new grid, to see whether the loss helps beyond one encoder. A small change to the fixed design ("the best baseline encoder" only); decide after arm D. A full grid on every arm was ruled out on cost, mainly arm C. Baselines A, B and C stay MSE-only either way, as the control.
 - Colour augmentation: may help with slide colour differences, but cannot add strongly stained cases. A design change; not decided.
 - Does the hematoxylin floor's high r on the HER2 0 cases come from crosstalk in colour deconvolution? Not checked.
-- Arm C on AWS is not run yet, so these are untested there: the container's boto3, the token's access to UNI2-h, and the download.
+- 448 px for arm C and arm D, from the 224 px results: proposed, not decided.
+- Arm C's time per step and val time on the L4: waiting on the check above.
 
 ## Next steps
 
-1. 224 px runs for arms A and B, three seeds each.
-2. Measure each loss term on arm A's `best.pt` to scale a and b; short arm D check on AWS.
-3. Extend the launcher for arm C and run a short 448 px check on AWS, trying bf16 for the frozen encoder.
+1. Read the arm C check: if the time per step makes 20 epochs too long for the 12 h limit, try bf16 for the frozen encoder before full runs.
+2. Arm C, three seeds, at the size Suraj picks.
+3. Measure each loss term on arm A's `best.pt` to scale a and b; short arm D check on AWS.

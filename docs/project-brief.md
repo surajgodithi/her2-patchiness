@@ -136,6 +136,7 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-11-10: Within-case correlation is built and scored for the floors; see "Open definitions". The six finished A and B runs are not scored yet. The plan's go or no-go check against the case-mean floor becomes a check against the hematoxylin floor, since the case-mean floor scores 0.
 - 2026-11-10: Tuhin's `uni2h-arm` and `patchiness-loss` branches are merged into `main`. Suraj confirmed the arm C choices, the loss options and the within-case correlation definitions, and kept the best epoch on val MSE; see "Fixed design". Within-case r on val: arm A 0.250 ± 0.025, arm B 0.296 ± 0.012, hematoxylin floor 0.236, so both pass the go or no-go check, through wsi013 only. See `docs/sessions/2026-11-10-review-tuhin-branches.md`.
 - 2026-11-10: The SageMaker launcher runs arm C, using a Hugging Face token kept in AWS Secrets Manager; see "Code and labels". Not yet run on AWS.
+- 2026-11-10: The 224 px runs for arms A and B are done, three seeds each, and scored on val; see `docs/sessions/2026-11-10-review-tuhin-branches.md`. Arm A is worse at 224 px on every measure; arm B is about the same. Test is still held back.
 
 ## Working rules
 
