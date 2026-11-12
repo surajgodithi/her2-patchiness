@@ -1,19 +1,23 @@
-# 2026-11-11: Arm C seed 0 done, seed 1 running, every run so far
+# 2026-11-11: Arm C seeds 0 and 1, and every training run so far
 
 ## Goal
 
-Suraj: finish arm C seed 0, start seed 1, and give Tuhin one place listing every training run so far, its result and its cost.
+Suraj: finish arm C (frozen UNI2-h, 448 px) seeds 0 and 1, decide on seed 2 afterwards, and give Tuhin one place listing every run, its result and its cost.
 
-**For Tuhin, in short:** arm C seed 0's best epoch (4) is the best single run so far on val MSE and beats arm A's three-seed means on every patchiness metric but Moran's I, but its val MSE jumped between 0.018 and 0.035 across epochs, so one seed proves little. Seed 1 is running. Seed 2 waits on seed 1 to save budget for arm D. About $19.50 spent, all within credits so far.
+**For Tuhin, in short:**
+- Arm C's two seeds agree: best val MSE 0.0180 and 0.0185. Arm C is level with arm A on strong share and island count and size, and a little better on val MSE, Moran's I, proximity and within-case r. The gaps are mostly within arm A's seed spread.
+- Arm C clearly beats arm B. No arm beats the floors on island count or proximity.
+- Val MSE swings a lot between epochs (seed 1: 0.0185 to 0.0410). It is mostly wsi013's level, so "best epoch" is partly luck.
+- Nothing is running. Seed 2 and arm D's base are still to decide. About $31.90 spent in all.
 
 ## What changed (files and why)
 
-- `docs/project-brief.md`: dated line for arm C seed 0 and the seed 2 hold (`8d7ccd2`).
-- This note. No code changed. Queue scripts were scratch files, not committed.
+- `docs/project-brief.md`: dated lines for arm C seeds 0 and 1 (`8d7ccd2` and this commit).
+- This note. No code changed. Queue and check scripts were scratch files, not committed.
 
 ## Commands run and results
 
-Every kept training run (val, best epoch by val MSE; r is within-case correlation, hematoxylin floor 0.236; cost at $1.127 per billed hour):
+Every kept run. Val, best epoch by val MSE. r is within-case correlation; the hematoxylin floor scores 0.236. Cost is $1.127 per billed hour.
 
 | Run | Epochs | Best | Val MSE | wsi013 MSE | r | Billed s | Cost |
 |---|---|---|---|---|---|---|---|
@@ -30,26 +34,36 @@ Every kept training run (val, best epoch by val MSE; r is within-case correlatio
 | B 224 s1 | 10 | 1 | 0.0281 | 0.148 | 0.266 | 867 | $0.27 |
 | B 224 s2 | 14 | 9 | 0.0337 | 0.188 | 0.233 | 802 | $0.25 |
 | C 448 s0 | 10 | 4 | 0.0180 | 0.094 | 0.296 | 31,614 | $9.90 |
+| C 448 s1 | 12 | 7 | 0.0185 | 0.098 | 0.321 | 39,688 | $12.42 |
 
-- Arm means and patchiness errors per arm are in `2026-11-10-review-tuhin-branches.md`. Arm C seed 0 at epoch 4: strong 0.028, island count 0.368, island size 4.45, Moran 0.189, proximity 0.061. It beats arm A's three-seed means on all but Moran's I; still loses to the floors on island count (0.289) and proximity (0.033), as every arm does.
-- Arm C seed 0, val MSE by epoch: 0.036, 0.026, 0.031, **0.018**, 0.027, 0.029, 0.029, 0.035, 0.033, 0.029; r stayed 0.27 to 0.32 except 0.20 at epoch 9. Stopped early after epoch 10, as the rules require. About 40 min train and 12 min val per epoch.
-- Not kept: 3 setup checks (745 s, $0.23); 3 runs that stopped before epoch 10 and were re-run (5,827 s, $1.82); the 300-step arm C check (1,999 s, $0.63).
-- Total billed: 62,242 s (17.3 h), about $19.49. Cost Explorer showed $7.28 of November usage, all offset by credits, but it had not caught up with the 224 px and arm C jobs.
-- Arm C seed 1 (`C-uni2h-448-sample-s1-20261111-181026`) started 10:10. Epoch 1: val MSE 0.0353, r 0.325 (seed 0 epoch 1: 0.0361, 0.279).
-- The AWS login expired at 01:26. Seed 0 still finished on AWS, but the queue could not launch seed 1 until Suraj logged in at 10:07: about 6.5 h idle, nothing billed. The three-seed queue was stopped before it could reach seed 2.
+Arms at 448 px, mean over seeds at the best epoch (patchiness errors, lower is better):
+
+| | Val MSE | Strong | Isl. count | Isl. size | Moran | Prox. | r |
+|---|---|---|---|---|---|---|---|
+| A (3 seeds) | 0.0199 | 0.031 | 0.394 | 4.70 | 0.175 | 0.080 | 0.250 |
+| B (3 seeds) | 0.0281 | 0.047 | 0.587 | 5.73 | 0.175 | 0.119 | 0.296 |
+| C (2 seeds) | 0.0183 | 0.031 | 0.392 | 4.66 | 0.170 | 0.065 | 0.308 |
+| Best floor | 0.034 | 0.037 | 0.289 | 7.9 | 0.24 | 0.033 | 0.236 |
+
+- Arm C val MSE by epoch. Seed 0: 0.036, 0.026, 0.031, **0.018**, 0.027, 0.029, 0.029, 0.035, 0.033, 0.029. Seed 1: 0.035, 0.031, 0.030, 0.031, 0.040, 0.026, **0.0185**, 0.041, 0.031, 0.025, 0.032, 0.040. Moran's I error stayed near 0.15 to 0.19 on most epochs while val MSE swung. Both seeds stopped early, as the rules require. Each epoch took about 52 to 55 minutes.
+- Normalized MSE check (each case's MSE divided by its own variance, so 0 means as good as predicting the true case mean): the checked runs score 0.32 to 0.54 on wsi013 (3+), and far worse on all five low cases, mostly because it predicts too much stain there. Suraj chose not to add this as a metric.
+- Not kept: 3 setup checks ($0.23), 3 runs that stopped before epoch 10 and were re-run ($1.82), the 300-step arm C check ($0.63).
+- Total billed: 101,930 s (28.3 h), about $31.91. Cost Explorer showed $7.28 of November usage on 2026-11-11, all offset by credits, but it lagged the newer jobs.
+- The AWS login expired overnight on 2026-11-11, which left the GPU idle about 6.5 h; nothing was billed. The EC2 GPU quota is still 0 and the 2026-11-08 increase request still shows `CASE_OPENED`; SageMaker works, so this is not blocking.
 
 ## Decisions made
 
-Approved by Suraj, 2026-11-11: run arm C seed 1; decide seed 2 after seed 1, to keep budget for arm D and the loss runs. The fixed design still says three seeds per arm until that decision.
+Approved by Suraj, 2026-11-11: run arm C seed 1 and decide seed 2 after it, to keep budget for arm D; keep training as it is, with no metric changes (within-case R² was proposed and not adopted).
 
 ## Open questions
 
-- Arm C seed 2: decide when seed 1 is in. Run it if seeds 0 and 1 disagree.
-- Arm D's base. Arm C may score best, but every arm D run on C costs about 9 h and $10 against about 1 h and $1 to $2 on arm A (estimates from measured epoch times); a grid plus three seeds is roughly 6 to 8 runs.
-- 448 px for arms C and D: proposed, not decided. How to set a and b; arm D naming.
+- Arm C seed 2: the two seeds agree on val MSE, so a third mostly firms up error bars (about $12, 11 h). Claude suggested skipping it and reporting arm C with two seeds. Not decided; the brief still says three seeds per arm.
+- Arm D's base: arm C scores a little better, but each arm D run on C costs about 11 h and $12, against about 1 h and $1 to $2 on arm A. Claude suggested arm A. Not decided.
+- How to set a and b; arm D naming; 448 px for arms C and D (proposed).
+- Proposed, not decided: a log-scaled DAB target as a cheap arm A test of whether target scaling fixes the false stain on low cases.
 
 ## Next steps
 
-1. Seed 1 finishes (about 19:00 if it also stops after epoch 10); compare with seed 0; Suraj decides seed 2.
-2. Pick arm D's base; measure each loss term on its `best.pt` to scale a and b; short arm D check.
-3. Keep the AWS login fresh before long queues.
+1. Suraj decides arm C seed 2 and arm D's base.
+2. Measure each loss term on that base's `best.pt` to scale a and b; short arm D check; small a and b grid on val; three seeds.
+3. Refresh the AWS login before any long job.
