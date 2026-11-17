@@ -2,6 +2,11 @@
 
 Project brief, covering reading order, fixed design, open decisions and working rules: @docs/project-brief.md
 
+Current plan to the final report (dates, open decisions, schedule, code plans): @plans/README.md
+
+- It is a plan, not a record of decisions; the brief wins where they differ.
+- When a plan is finished, a decision is made or a date slips, update `plans/README.md` in the same session.
+
 ## Session notes
 
 - At the end of every session, and before the context gets long, write one markdown file to `docs/sessions/YYYY-MM-DD-short-topic.md`.

@@ -1,0 +1,86 @@
+# Plan to the final report
+
+Written 2026-11-16 from a read-only audit of the repo at commit `6d7bed5`. `CLAUDE.md` loads this file in every session. It is a plan, not a record of decisions: `docs/project-brief.md` still wins on anything it fixes, and every item marked "proposed" waits for Suraj.
+
+Keep this file current. When a plan below is done, a decision is made or a date slips, edit the matching line here in the same session.
+
+## Dates
+
+- **Fri 2026-12-04**: final report due.
+- **Wed 2026-12-09**: poster session.
+- About $180 of AWS credit left (Suraj, 2026-11-16).
+
+## What the audit found
+
+"Epochs 3–10" means the average of the per-epoch val numbers over epochs 3 to 10, which every kept run has.
+
+1. **Best-epoch val numbers flatter every arm.** The best epoch is the low point of a noisy curve driven by wsi013. Val MSE at the best epoch against epochs 3–10: arm A 0.0199 against 0.0358, arm B 0.0281 against 0.0342, arm C 0.0183 against 0.0296. The true case-mean floor is 0.0342. So arm A beats arm B only at the best epoch, and only arm C is clearly under the floor on a typical epoch. Test results will likely look like the typical epoch.
+2. **Seed spread is far smaller on epochs 3–10.** For arm A it is 7 to 27% of each patchiness metric at the best epoch and 0 to 7% over epochs 3–10. Arm D's effect is easier to see there.
+3. **Four of five headline metrics are mostly wsi013.** It gives 73 to 91% of arm A's error on strong share, island count, island size and proximity. The floors score zero on the five low cases for free. Test has one 3+ case, wsi009.
+4. **The Moran term's gradient is much larger than MSE's.** Measured on arm A and C val predictions, about 130 times on average and 125 to 711 times on the low cases. Matching loss values gives a ≈ 0.09, b ≈ 0.30; matching gradient sizes gives a ≈ 0.008, b ≈ 0.11.
+5. **The mean-and-spread term is partly a plain L1 loss.** With `--window 1 --min-window 1` it is exactly per-square L1, so that run is a ready-made control for "is the gain spatial?".
+6. **Tile edges.** On wsi013 the outer ring's MSE is 7 to 20% above the interior for arms A and B, and 1% and 42% for the two arm C seeds.
+
+Gaps: nothing can score test yet; runs do not save their settings; every results table so far came from uncommitted scratch scripts; the proposal's shuffled-label, strong-cutoff and pathologist-order controls are not built.
+
+## Decisions waiting for Suraj (none decided)
+
+| # | Decision | Claude's suggestion |
+|---|---|---|
+| 1 | Which baseline arm D retrains | Grid and ablations on arm A (about $1 to $2 and 1 hour a run), then the chosen a and b on arm C, two seeds (about $24, 22 hours) |
+| 2 | How a and b are chosen | Log-spaced grid, a from about 0.003 to 0.1 and b from about 0.03 to 1, one seed each, ranked on epochs 3–10 |
+| 3 | Report epochs 3–10 beside the best epoch | Yes, as a check; the best-epoch rule stays |
+| 4 | Add the plain L1 control to the ablations | Yes |
+| 5 | Arm C seed 2 | Skip |
+| 6 | Tile edges | Close with no change; report the gap |
+| 7 | Arm C at 224 px | Run it (about $3 a run, estimated, not measured on AWS) |
+| 8 | Use EC2 for the arm C runs | Only if setup takes under half a day |
+| 9 | Definitions of the three promised controls | Not proposed yet |
+
+## Proposed schedule
+
+| Dates | Work |
+|---|---|
+| Mon 11/16 to Thu 11/19 | Decisions 1 to 4. Plans 001 to 005. Short arm D check. Start the arm A grid. Start the report sections that do not depend on arm D. |
+| Fri 11/20 to Tue 11/24 | Pick a and b. Arm D final seeds, the Moran-only and stats-only ablations, the L1 control. Arm D on C. The three controls. Arm C at 224 px if approved. |
+| Wed 11/25 | Freeze. Score test once, for every arm. |
+| Fri 11/27 to Thu 12/3 | Figures and writing only. No new experiments. |
+| Fri 12/4 | Submit. Poster for 12/9 from the report figures. |
+
+Proposed runs come to about 54 GPU-hours and about $70.
+
+## Code plans
+
+Each file is self-contained and written for a session with no memory of the audit. Read the whole plan before starting, honor its STOP conditions, and update its row here when done. None of them launches an AWS job or touches test data.
+
+| Plan | Title | Priority | Effort | Depends on | Status |
+|------|-------|----------|--------|------------|--------|
+| [001](001-summarize-runs.md) | One committed script for every results table, with both readouts | P1 | S–M | — | TODO |
+| [002](002-predict-and-score-a-split.md) | Predict and score any split from a saved checkpoint | P1 | M | — | TODO |
+| [003](003-save-run-settings.md) | Save each run's settings and refuse to append to an old log | P1 | S | — | TODO |
+| [004](004-measure-loss-terms.md) | Measure each loss term's value and gradient size | P2 | S | — | TODO |
+| [005](005-l1-control-test.md) | Pin the plain L1 control with tests | P2 | S | — | TODO |
+| [006](006-ec2-run-queue.md) | Run a queue of training runs on one EC2 instance that shuts itself down | P3 | M | 003 | TODO |
+
+Status values: TODO, IN PROGRESS, DONE, BLOCKED (with a one-line reason), REJECTED (with a one-line reason).
+
+### Dependency notes
+
+- 003 should land before any arm D run, since ablations share a run name.
+- 006 needs 003 so EC2 runs record their settings; skip 006 if decision 8 is no.
+- 004 gives better numbers once 002 can produce train predictions, but runs today on any `val_predictions.npz`.
+
+## AWS facts to re-check
+
+- Suraj said on 2026-11-16 that the EC2 GPU quota is now approved. The size was not checked (the login had expired), and `docs/project-brief.md` still says the quota is 0.
+- The brief records $0.8048 an hour for g6.xlarge and $1.127 for ml.g6.xlarge, effective 2026-11-01. Look both up again before relying on them.
+- SageMaker runs one job at a time on our quota (Suraj, 2026-11-16).
+
+## Considered and rejected
+
+- Caching UNI2-h features: about 290 GB with the eight flips and turns, and the brief decided to run it live.
+- bf16 for arm C: decided against on 2026-11-10; too few arm C runs remain to reopen it.
+- Spot instances: need resume logic; money is not the limit.
+- Forcing GPU determinism: seeds are treated as repeats, and it would not shrink the spread.
+- CI and linting: 129 tests run in 6 seconds by hand.
+- Caching arm C's val features inside a run: saves about $2 a run across two or three runs.
