@@ -64,6 +64,12 @@ Each file is self-contained and written for a session with no memory of the audi
 
 Status values: TODO, IN PROGRESS, DONE, BLOCKED (with a one-line reason), REJECTED (with a one-line reason).
 
+### Who does what (Tuhin's proposal, 2026-11-16; for Suraj to confirm)
+
+- **Tuhin**, starting Wed 2026-11-18: plans 003, 005 and 004, in that order. Then proposals for decision 2 (how a and b are chosen), the arm D run name and decision 9 (the three controls), and a short arm D check once 003 is in and decision 1 is made. His list is in [tuhin-next-steps.md](tuhin-next-steps.md).
+- **Suraj**: plans 001 and 002, since he has the run files. Plan 006 only if decision 8 is yes.
+- No plan has been started yet.
+
 ### Dependency notes
 
 - 003 should land before any arm D run, since ablations share a run name.
