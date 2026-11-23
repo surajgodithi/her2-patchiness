@@ -60,9 +60,10 @@ class ArmCLaunchTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             launch_encoder("D", None, None)
 
-    def test_only_uni2h_jobs_get_the_secret_name_and_never_a_token(self):
-        self.assertEqual(job_environment("resnet50"), {})
-        env = job_environment("uni2h")
+    def test_every_job_gets_the_commit_and_only_uni2h_jobs_the_secret_name_never_a_token(self):
+        self.assertEqual(job_environment("resnet50", "abc1234"), {"HER2PATCH_COMMIT": "abc1234"})
+        env = job_environment("uni2h", "abc1234")
+        self.assertEqual(env["HER2PATCH_COMMIT"], "abc1234")
         self.assertEqual(env["HF_TOKEN_SECRET"], HF_SECRET)
         self.assertNotIn("HF_TOKEN", env)
         self.assertTrue(env["HF_HOME"].startswith("/opt/ml/"))  # weights land on the job's 50 GB volume

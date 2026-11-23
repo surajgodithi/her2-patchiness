@@ -21,6 +21,7 @@ confirm, as are the loss options and the warm-up). Each run writes to runs/<name
 
     log.jsonl              one line per epoch: train loss and its terms, val MSE, val
                            loss and its terms, patchiness error, and epochs since the best
+    config.json            every argument of the run and the code's commit
     best.pt                weights from the best epoch (arm C, and arm D on C: the
                            decoder only, so UNI2-h's own weights are never copied)
     val_predictions.npz    that epoch's val predictions: pred (n, 14, 14), slide, name
@@ -39,6 +40,8 @@ is open for arm D (the default stays val MSE, as decided).
 
 import argparse
 import json
+import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -65,6 +68,27 @@ def run_name(args):
         return (f"D{args.base}-{args.encoder}-{args.size}-{args.balance}"
                 f"-a{weight(args.moran_weight)}-b{weight(args.stats_weight)}-s{args.seed}")
     return f"{args.arm}-{args.encoder}-{args.size}-{args.balance}-s{args.seed}"
+
+
+COMMIT_ENV = "HER2PATCH_COMMIT"
+
+
+def code_commit(environ=os.environ, git=None):
+    """The commit of the running code: from the launcher's environment variable, else from git, else None."""
+    if environ.get(COMMIT_ENV):
+        return environ[COMMIT_ENV]
+    git = git or (lambda: subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                                         text=True, check=True).stdout.strip())
+    try:
+        return git()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def run_config(args, commit):
+    """What config.json holds: every argument (paths as strings) and the code's commit. Never the environment."""
+    return {"args": {k: str(v) if isinstance(v, Path) else v for k, v in sorted(vars(args).items())},
+            "commit": commit}
 
 
 def base_arm(arm, base):
@@ -206,7 +230,11 @@ def main():
 
     name = run_name(args)
     out = args.out / name
+    if (out / "log.jsonl").exists():
+        raise SystemExit(f"{out} already holds a log.jsonl: move or delete that folder, or pass another --out")
     out.mkdir(parents=True, exist_ok=True)
+    with open(out / "config.json", "w") as f:
+        json.dump(run_config(args, code_commit()), f, indent=1)
     torch.manual_seed(args.seed)
     device = pick_device()
 

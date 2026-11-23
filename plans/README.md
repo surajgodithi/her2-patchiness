@@ -57,7 +57,7 @@ Each file is self-contained and written for a session with no memory of the audi
 |------|-------|----------|--------|------------|--------|
 | [001](001-summarize-runs.md) | One committed script for every results table, with both readouts | P1 | S–M | — | TODO |
 | [002](002-predict-and-score-a-split.md) | Predict and score any split from a saved checkpoint | P1 | M | — | TODO |
-| [003](003-save-run-settings.md) | Save each run's settings and refuse to append to an old log | P1 | S | — | TODO |
+| [003](003-save-run-settings.md) | Save each run's settings and refuse to append to an old log | P1 | S | — | DONE on branch `plan-003-save-run-settings` (2026-11-23, Tuhin), not merged |
 | [004](004-measure-loss-terms.md) | Measure each loss term's value and gradient size | P2 | S | — | TODO |
 | [005](005-l1-control-test.md) | Pin the plain L1 control with tests | P2 | S | — | TODO |
 | [006](006-ec2-run-queue.md) | Run a queue of training runs on one EC2 instance that shuts itself down | P3 | M | 003 | TODO |
@@ -68,7 +68,7 @@ Status values: TODO, IN PROGRESS, DONE, BLOCKED (with a one-line reason), REJECT
 
 - **Tuhin**, starting Wed 2026-11-18: plans 003, 005 and 004, in that order. Then proposals for decision 2 (how a and b are chosen), the arm D run name and decision 9 (the three controls), and a short arm D check once 003 is in and decision 1 is made. His list is in [tuhin-next-steps.md](tuhin-next-steps.md).
 - **Suraj**: plans 001 and 002, since he has the run files. Plan 006 only if decision 8 is yes.
-- No plan has been started yet.
+- Suraj has not confirmed this split in the repo yet. Plan 003 is done on a branch (2026-11-23); the others are not started.
 
 ### Dependency notes
 
