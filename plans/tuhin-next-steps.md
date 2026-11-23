@@ -16,7 +16,7 @@ Written 2026-11-16 from `plans/README.md` at commit `77cb2e5`. This is a persona
 ## This week (starting Wed 11/18)
 
 - [x] **Plan 003, save run settings** (small). Done 2026-11-23 on branch `plan-003-save-run-settings`, not merged. First, because it must land before any arm D run: ablations would otherwise share a run name.
-- [ ] **Plan 005, tests for the plain L1 control** (small). Tests only, on the loss code.
+- [x] **Plan 005, tests for the plain L1 control** (small). Done 2026-11-23 on branch `plan-005-l1-control-test`, not merged. Tests only, on the loss code.
 - [ ] **Plan 004, measure each loss term's value and gradient size** (small). Gives the numbers for setting a and b. Needs a run's `val_predictions.npz`; the 14 kept runs are in S3, and which ones are on this Mac is not checked.
 - [ ] **Proposals for Suraj** on the open loss items:
   - The rule for choosing a and b. The audit's starting points: matching loss values gives a ≈ 0.09, b ≈ 0.30; matching gradient sizes gives a ≈ 0.008, b ≈ 0.11.
