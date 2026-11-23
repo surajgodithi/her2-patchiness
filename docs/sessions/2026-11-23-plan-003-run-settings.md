@@ -43,6 +43,6 @@ Tuhin, 2026-11-23: do plans 003 and 005 now, before Suraj confirms the split.
 
 ## Next steps
 
-1. Push the three branches and open PRs for Suraj (not done yet). Merged together they give 139 tests.
+1. Suraj reviews and merges the three PRs: #2 (plan 003, which also holds the status rows and this note), #3 (plan 005) and #4 (plan 004). Merged together, they give 139 tests. The repo has no CI.
 2. Suraj: plan 004's step 3 check on arm A seed 1.
 3. Tuhin: the proposals for a and b, the arm D run name and the three controls.
