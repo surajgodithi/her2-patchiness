@@ -28,7 +28,7 @@ Gaps: nothing can score test yet; runs do not save their settings; every results
 | # | Decision | Claude's suggestion |
 |---|---|---|
 | 1 | Which baseline arm D retrains | Grid and ablations on arm A (about $1 to $2 and 1 hour a run), then the chosen a and b on arm C, two seeds (about $24, 22 hours) |
-| 2 | How a and b are chosen | Log-spaced grid, a from about 0.003 to 0.1 and b from about 0.03 to 1, one seed each, ranked on epochs 3–10 |
+| 2 | How a and b are chosen | Log-spaced grid, a from about 0.003 to 0.1 and b from about 0.03 to 1, one seed each, ranked on epochs 3–10. Tuhin's fuller proposal (2026-11-23): [proposal-loss-weights.md](proposal-loss-weights.md) |
 | 3 | Report epochs 3–10 beside the best epoch | Yes, as a check; the best-epoch rule stays |
 | 4 | Add the plain L1 control to the ablations | Yes |
 | 5 | Arm C seed 2 | Skip |
