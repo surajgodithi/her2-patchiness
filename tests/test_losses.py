@@ -87,6 +87,19 @@ class LocalStatsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             losses.local_stats(dab, tissue, spread="iqr")
 
+    def test_window_of_1_is_plain_per_square_l1(self):
+        dab, tissue = random_maps()
+        pred = random_maps(seed=1)[0]
+        term = losses.stats_term(pred, dab, tissue, window=1, min_window=1)
+        t = tissue.to(dab.dtype)
+        l1 = ((pred - dab).abs() * t).sum(dim=(1, 2)) / t.sum(dim=(1, 2))
+        torch.testing.assert_close(term, l1, rtol=0, atol=1e-12)
+
+    def test_window_of_1_with_the_default_minimum_scores_nothing(self):
+        dab, tissue = random_maps()
+        pred = random_maps(seed=1)[0]
+        self.assertEqual(losses.stats_term(pred, dab, tissue, window=1).abs().max().item(), 0)
+
 
 class PatchinessLossTest(unittest.TestCase):
     def test_perfect_prediction_scores_zero(self):
@@ -150,6 +163,15 @@ class PatchinessLossTest(unittest.TestCase):
         terms = losses.patchiness_loss(pred, dab.float(), tissue, torch.ones(16), a=1, b=1)
         terms["total"].backward()
         self.assertTrue(all(torch.isfinite(v) for v in terms.values()))
+
+    def test_l1_control_total_is_mse_plus_b_times_per_square_l1(self):
+        dab, tissue = random_maps()
+        pred = random_maps(seed=1)[0]
+        weight = torch.ones(4, dtype=torch.float64)
+        terms = losses.patchiness_loss(pred, dab, tissue, weight, a=0, b=0.3, window=1, min_window=1)
+        t = tissue.to(dab.dtype)
+        l1 = (((pred - dab).abs() * t).sum(dim=(1, 2)) / t.sum(dim=(1, 2))).mean()
+        torch.testing.assert_close(terms["total"], terms["mse"] + 0.3 * l1, rtol=0, atol=1e-12)
 
 
 if __name__ == "__main__":
