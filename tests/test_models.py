@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -8,8 +10,8 @@ from her2patch.metrics import tile_metrics
 from her2patch.models import Decoder, ResNetEncoder, StainMapModel, UNI2Encoder, masked_mse
 from argparse import Namespace
 
-from scripts.train import (base_arm, epochs_since_best, loss_weights, predict, resolve_encoder, run_name, score_val,
-                           selection_value, should_stop, val_loss, weights_to_save)
+from scripts.train import (base_arm, code_commit, epochs_since_best, loss_weights, predict, resolve_encoder,
+                           run_config, run_name, score_val, selection_value, should_stop, val_loss, weights_to_save)
 
 
 def small_model(frozen=False):
@@ -253,6 +255,27 @@ class ArmDTest(unittest.TestCase):
         selected = [selection_value("D", e, 2, m) for e, m in enumerate([0.01, 0.01] + [0.02] + [0.03] * 5, start=1)]
         self.assertFalse(should_stop(selected[:7], patience=5, min_epochs=0))
         self.assertTrue(should_stop(selected, patience=5, min_epochs=0))
+
+
+
+class RunConfigTest(unittest.TestCase):
+    def test_every_argument_is_saved_with_paths_as_strings(self):
+        args = Namespace(arm="D", base="A", window=1, min_window=1, moran_weight=0.0, out=Path("runs"))
+        config = run_config(args, "abc1234")
+        self.assertEqual(config["commit"], "abc1234")
+        self.assertEqual(config["args"]["window"], 1)
+        self.assertEqual(config["args"]["out"], "runs")
+        json.dumps(config)  # must be plain JSON
+
+    def test_commit_comes_from_the_launcher_before_git(self):
+        self.assertEqual(code_commit({"HER2PATCH_COMMIT": "abc1234"}, git=lambda: self.fail("asked git")), "abc1234")
+
+    def test_commit_falls_back_to_git_then_to_none(self):
+        self.assertEqual(code_commit({}, git=lambda: "def5678"), "def5678")
+
+        def no_git():
+            raise OSError("no git")
+        self.assertIsNone(code_commit({}, git=no_git))
 
 
 if __name__ == "__main__":
