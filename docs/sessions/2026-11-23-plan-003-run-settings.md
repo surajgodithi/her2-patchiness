@@ -10,6 +10,7 @@ Tuhin: pull the latest repo, list what can be done now, then carry out `plans/00
 - Plan 005 is done on branch `plan-005-l1-control-test`, also not merged: three tests pin that `--window 1 --min-window 1` makes the stats term exactly per-square L1, so that control is safe to run if you approve it (decision 4).
 - Plan 004 is done on branch `plan-004-measure-loss-terms`, not merged: `scripts/measure_loss_terms.py` prints each loss term's value and gradient size per case, and the a and b that would match MSE by each. Its check against your arm A seed 1 numbers was not run, because that run is not on Tuhin's Mac; please run it on `A-resnet50-448-sample-s1` (plan 004, step 3).
 - Tuhin's proposal for how a and b are set (decision 2) is in PR #5, `plans/proposal-loss-weights.md`. It suggests a staged 11-run arm A grid, chosen by wins over arm A's seed SD with a val MSE guard. Nothing in it is decided.
+- Tuhin's arm D run name proposal is in PR #6, `plans/proposal-arm-d-run-name.md`: keep today's names, and add short tags only for non-default options (e.g. `w1m1` for the L1 control). Nothing in it is decided.
 - The run name is unchanged; arm D naming is still your call.
 - Nothing new was on `main` since 2026-11-16, so the split of plans and decisions 1 to 9 are still unconfirmed in the repo.
 
@@ -46,5 +47,5 @@ Tuhin, 2026-11-23: do plans 003 and 005 now, before Suraj confirms the split.
 
 1. Suraj reviews and merges the three PRs: #2 (plan 003, which also holds the status rows and this note), #3 (plan 005) and #4 (plan 004). Merged together, they give 139 tests. The repo has no CI.
 2. Suraj: plan 004's step 3 check on arm A seed 1.
-3. Suraj: decide on the a and b proposal (PR #5).
-4. Tuhin: proposals for the arm D run name and the three controls.
+3. Suraj: decide on the a and b proposal (PR #5) and the run name proposal (PR #6).
+4. Tuhin: a proposal for the three controls.

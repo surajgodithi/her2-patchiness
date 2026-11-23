@@ -20,7 +20,7 @@ Written 2026-11-16 from `plans/README.md` at commit `77cb2e5`. This is a persona
 - [x] **Plan 004, measure each loss term's value and gradient size** (small). Done 2026-11-23 on branch `plan-004-measure-loss-terms`, not merged; the check on arm A s1 still needs that run's predictions, which are not on this Mac.
 - [ ] **Proposals for Suraj** on the open loss items:
   - [x] The rule for choosing a and b: drafted 2026-11-23 in `plans/proposal-loss-weights.md` (PR #5), not decided.
-  - The arm D run name.
+  - [x] The arm D run name: drafted 2026-11-23 in `plans/proposal-arm-d-run-name.md` (PR #6), not decided.
   - Definitions for the three controls the proposal promised (shuffled-label, strong-cutoff, pathologist-order). Nobody has proposed these yet.
 - [ ] **Short arm D check**, once 003 is in and the base is decided.
 
