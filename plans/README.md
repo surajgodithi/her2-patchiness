@@ -37,6 +37,8 @@ Gaps: nothing can score test yet; runs do not save their settings; every results
 | 8 | Use EC2 for the arm C runs | Only if setup takes under half a day |
 | 9 | Definitions of the three promised controls | Not proposed yet |
 
+Also open, not in the table above: the arm D run name (`docs/project-brief.md`, "Open definitions"). Tuhin's proposal (2026-11-23): [proposal-arm-d-run-name.md](proposal-arm-d-run-name.md).
+
 ## Proposed schedule
 
 | Dates | Work |
