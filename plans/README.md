@@ -34,7 +34,7 @@ Gaps: nothing can score test yet; runs do not save their settings; every results
 | 5 | Arm C seed 2 | Skip |
 | 6 | Tile edges | Close with no change; report the gap |
 | 7 | Arm C at 224 px | Run it (about $3 a run, estimated, not measured on AWS) |
-| 8 | Use EC2 for the arm C runs | Only if setup takes under half a day |
+| 8 | Use EC2 for the arm C runs | **Decided 2026-11-24:** yes, and for any run: one g6.xlarge beside the SageMaker job (`scripts/ec2_launch.py`) |
 | 9 | Definitions of the three promised controls | Not proposed yet |
 
 Arm D run names are decided too (2026-11-24, Tuhin's option B in PR #6): tags for options that are not the defaults.
@@ -77,7 +77,7 @@ Each file is self-contained and written for a session with no memory of the audi
 | [003](003-save-run-settings.md) | Save each run's settings and refuse to append to an old log | P1 | S | — | DONE (2026-11-23, Tuhin), merged as PR #2 on 2026-11-24 |
 | [004](004-measure-loss-terms.md) | Measure each loss term's value and gradient size | P2 | S | — | DONE (2026-11-23, Tuhin), merged as PR #4 on 2026-11-24; step 3's check on arm A s1 run 2026-11-24: a 0.0865 and b 0.298 by value, 0.0074 and 0.107 by gradient, as in the audit |
 | [005](005-l1-control-test.md) | Pin the plain L1 control with tests | P2 | S | — | DONE (2026-11-23, Tuhin), merged as PR #3 on 2026-11-24 |
-| [006](006-ec2-run-queue.md) | Run a queue of training runs on one EC2 instance that shuts itself down | P3 | M | 003 | TODO |
+| [006](006-ec2-run-queue.md) | Run a queue of training runs on one EC2 instance that shuts itself down | P3 | M | 003 | DONE differently (2026-11-24): `scripts/ec2_launch.py` with `scripts/ec2_user_data.sh`, one instance per queue, launched from the Mac |
 
 Status values: TODO, IN PROGRESS, DONE, BLOCKED (with a one-line reason), REJECTED (with a one-line reason).
 
@@ -95,7 +95,7 @@ Status values: TODO, IN PROGRESS, DONE, BLOCKED (with a one-line reason), REJECT
 
 ## AWS facts to re-check
 
-- Suraj said on 2026-11-16 that the EC2 GPU quota is now approved. The size was not checked (the login had expired), and `docs/project-brief.md` still says the quota is 0.
+- Checked 2026-11-24: the EC2 quota for G instances is 4 vCPUs (one g6.xlarge); the SageMaker quota for ml.g6.xlarge training jobs is 1. g6.xlarge is $0.8048 an hour on EC2 and $1.127 on SageMaker, both from the AWS Pricing API, effective 2026-11-01. The brief is updated.
 - The brief records $0.8048 an hour for g6.xlarge and $1.127 for ml.g6.xlarge, effective 2026-11-01. Look both up again before relying on them.
 - SageMaker runs one job at a time on our quota (Suraj, 2026-11-16).
 

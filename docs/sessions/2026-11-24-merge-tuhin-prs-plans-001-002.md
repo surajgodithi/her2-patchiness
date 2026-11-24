@@ -29,6 +29,8 @@ Suraj: pull new work from GitHub, merge what is ready, and do plans 001 and 002 
 - 158 tests OK on `plan-002-predict-and-score`.
 - Short arm D check on SageMaker, `DA-resnet50-448-sample-a0p0074-b0p107-wu0-s0` (300 steps, a = 0.0074, b = 0.107, no warm-up, commit `c851c66`): every loss term finite, 0.35 s per step (arm A 0.34), val scoring 27 s, 340 billed seconds; `config.json` and `best.pt` written.
 - Stage 1 of the grid started 2026-11-24 at 11:47 (Mac time), one job at a time from a queue on Suraj's Mac under `caffeinate -i`: a = 0.003, 0.01, 0.03, 0.1 with b = 0, then b = 0.03, 0.1, 0.3, 1 with a = 0; seed 0, 3 hour cap each. Results not in yet.
+- EC2 set up (Suraj approved, 2026-11-24): IAM role and instance profile `her2patch-ec2`; `scripts/ec2_launch.py` and `scripts/ec2_user_data.sh` with 11 tests. Quotas checked: EC2 G instances 4 vCPUs, SageMaker ml.g6.xlarge training 1. The same 300-step check on EC2: 102 s train, 27 s val, launch to shutdown about 6 minutes. us-east-1a and two other zones had no g6.xlarge capacity; the launcher tries each zone.
+- Stage 1 split at 12:47: SageMaker finished a = 0.003 (2,980 billed s) and runs a = 0.01, 0.03, 0.1; EC2 instance `i-028250174f051b5a2` runs b = 0.03, 0.1, 0.3, 1 (8 hour limit).
 - Not run: training to completion, arm C through `predict` (needs UNI2-h weights), anything on test.
 
 ## Seen in the tables, for the report (not a decision)
