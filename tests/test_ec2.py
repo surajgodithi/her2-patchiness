@@ -1,4 +1,3 @@
-import base64
 import unittest
 
 from scripts.ec2_launch import USER_DATA, check_runs, instance_request, needs_hf_token, user_data
@@ -45,11 +44,11 @@ class UserDataTest(unittest.TestCase):
 
 class InstanceRequestTest(unittest.TestCase):
     def test_terminates_on_shutdown_and_carries_the_script(self):
-        request = instance_request("ami-1", "g6.xlarge", "subnet-1", "#!/bin/bash\necho hi\n", "her2patch-x")
+        request = instance_request("ami-1", "g6.xlarge", "subnet-1", "/tmp/x/user_data.sh", "her2patch-x")
         pairs = dict(zip(request, request[1:]))
         self.assertEqual(pairs["--instance-initiated-shutdown-behavior"], "terminate")
         self.assertEqual(pairs["--iam-instance-profile"], "Name=her2patch-ec2")
-        self.assertEqual(base64.b64decode(pairs["--user-data"]).decode(), "#!/bin/bash\necho hi\n")
+        self.assertEqual(pairs["--user-data"], "file:///tmp/x/user_data.sh")
         self.assertIn("HttpTokens=required", pairs["--metadata-options"])
 
 
