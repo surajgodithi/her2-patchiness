@@ -1,0 +1,57 @@
+import base64
+import unittest
+
+from scripts.ec2_launch import USER_DATA, check_runs, instance_request, needs_hf_token, user_data
+
+
+class CheckRunsTest(unittest.TestCase):
+    def test_plain_arguments_are_split(self):
+        self.assertEqual(check_runs(["--arm D --base A --moran-weight 0.01"]),
+                         [["--arm", "D", "--base", "A", "--moran-weight", "0.01"]])
+
+    def test_shell_characters_are_refused(self):
+        for bad in ["--arm A; rm -rf /", "--arm $(whoami)", "--arm A`x`", ""]:
+            with self.assertRaises(ValueError):
+                check_runs([bad])
+
+    def test_paths_and_workers_are_left_to_the_startup_script(self):
+        with self.assertRaises(ValueError):
+            check_runs(["--arm A --out elsewhere"])
+
+
+class HfTokenTest(unittest.TestCase):
+    def test_only_uni2h_runs_need_the_token(self):
+        self.assertFalse(needs_hf_token(check_runs(["--arm A", "--arm D --base A"])))
+        self.assertTrue(needs_hf_token(check_runs(["--arm A", "--arm C"])))
+        self.assertTrue(needs_hf_token(check_runs(["--arm D --base C --moran-weight 0.01"])))
+
+
+class UserDataTest(unittest.TestCase):
+    def test_settings_come_first_and_the_template_follows(self):
+        data = user_data(USER_DATA.read_text(), "bucket-1", "abc1234", 1.5,
+                         check_runs(["--arm A --max-steps 300", "--arm B"]))
+        lines = data.split("\n")
+        self.assertEqual(lines[0], "#!/bin/bash")
+        self.assertEqual(lines[1:5], ["BUCKET=bucket-1", "COMMIT=abc1234", "MAX_MINUTES=90", "HF_SECRET=''"])
+        self.assertEqual(lines[5:7], ["RUNS='--arm A --max-steps 300", "--arm B'"])
+        self.assertEqual(data.count("#!/bin/bash"), 1)
+        self.assertIn('shutdown -h "+${MAX_MINUTES}"', data)
+
+    def test_uni2h_runs_get_the_secret_name_not_a_token(self):
+        data = user_data(USER_DATA.read_text(), "b", "c", 20, check_runs(["--arm C"]))
+        self.assertIn("HF_SECRET=her2patch/hf-token", data)
+        self.assertNotIn("HF_TOKEN=hf_", data)
+
+
+class InstanceRequestTest(unittest.TestCase):
+    def test_terminates_on_shutdown_and_carries_the_script(self):
+        request = instance_request("ami-1", "g6.xlarge", "subnet-1", "#!/bin/bash\necho hi\n", "her2patch-x")
+        pairs = dict(zip(request, request[1:]))
+        self.assertEqual(pairs["--instance-initiated-shutdown-behavior"], "terminate")
+        self.assertEqual(pairs["--iam-instance-profile"], "Name=her2patch-ec2")
+        self.assertEqual(base64.b64decode(pairs["--user-data"]).decode(), "#!/bin/bash\necho hi\n")
+        self.assertIn("HttpTokens=required", pairs["--metadata-options"])
+
+
+if __name__ == "__main__":
+    unittest.main()
