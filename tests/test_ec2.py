@@ -1,6 +1,7 @@
 import unittest
 
-from scripts.ec2_launch import USER_DATA, check_runs, instance_request, needs_hf_token, user_data
+from scripts.ec2_launch import (USER_DATA, Failed, check_runs, instance_request, launch_in_some_zone, needs_hf_token,
+                                user_data)
 
 
 class CheckRunsTest(unittest.TestCase):
@@ -50,6 +51,21 @@ class InstanceRequestTest(unittest.TestCase):
         self.assertEqual(pairs["--iam-instance-profile"], "Name=her2patch-ec2")
         self.assertEqual(pairs["--user-data"], "file:///tmp/x/user_data.sh")
         self.assertIn("HttpTokens=required", pairs["--metadata-options"])
+
+
+class ZoneTest(unittest.TestCase):
+    def test_moves_to_the_next_zone_only_when_one_is_full(self):
+        def launch(subnet):
+            if subnet == "a":
+                raise Failed("InsufficientInstanceCapacity in us-east-1a")
+            return f"i-{subnet}"
+        self.assertEqual(launch_in_some_zone(["a", "b", "c"], launch), "i-b")
+
+    def test_other_errors_stop_at_once(self):
+        def launch(subnet):
+            raise Failed("UnauthorizedOperation")
+        with self.assertRaises(Failed):
+            launch_in_some_zone(["a", "b"], launch)
 
 
 if __name__ == "__main__":

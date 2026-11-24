@@ -32,11 +32,29 @@ USER_DATA = Path(__file__).with_name("ec2_user_data.sh")
 SAFE_ARG = re.compile(r"[A-Za-z0-9_.=+-]+")
 
 
+class Failed(Exception):
+    pass
+
+
 def run(*cmd):
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode:
-        raise SystemExit(f"{' '.join(cmd[:6])} ... failed: {done.stderr.strip()}")
+        raise Failed(f"{' '.join(cmd[:6])} ... failed: {done.stderr.strip()}")
     return done.stdout.strip()
+
+
+def launch_in_some_zone(subnets, launch):
+    """Try each subnet in turn until one has capacity; launch(subnet) returns the instance id."""
+    errors = []
+    for subnet in subnets:
+        try:
+            return launch(subnet)
+        except Failed as e:
+            if "InsufficientInstanceCapacity" not in str(e):
+                raise
+            errors.append(subnet)
+            print(f"no capacity in {subnet}, trying the next zone")
+    raise Failed(f"no capacity in any of {errors}")
 
 
 def check_runs(runs):
@@ -93,15 +111,19 @@ def main():
     parser.add_argument("--run", action="append", required=True, help="scripts.train arguments for one run")
     parser.add_argument("--max-hours", type=float, required=True, help="the instance shuts down after this")
     parser.add_argument("--instance", default="g6.xlarge")
-    parser.add_argument("--subnet", default=None, help="default: the default subnet in us-east-1a")
+    parser.add_argument("--subnet", default=None, help="default: try each default subnet that offers the type")
     parser.add_argument("--profile", default="her2")
     parser.add_argument("--region", default="us-east-1")
     args = parser.parse_args()
     try:
         split_runs = check_runs(args.run)
-    except ValueError as e:
+        launch(args, split_runs)
+    except (ValueError, Failed) as e:
         raise SystemExit(str(e))
 
+
+def launch(args, split_runs):
+    """Upload the code at HEAD and start one instance with the startup script; print how to follow it."""
     if run("git", "status", "--porcelain"):
         raise SystemExit("commit or stash your changes first: the instance runs the code at HEAD")
     aws = ["aws", "--profile", args.profile, "--region", args.region]
@@ -114,14 +136,18 @@ def main():
     run(*aws, "s3", "cp", "--quiet", str(archive), code_uri)
 
     ami = run(*aws, "ssm", "get-parameter", "--name", AMI_PARAMETER, "--query", "Parameter.Value", "--output", "text")
-    subnet = args.subnet or run(*aws, "ec2", "describe-subnets", "--filters", "Name=default-for-az,Values=true",
-                                "Name=availability-zone,Values=us-east-1a", "--query", "Subnets[0].SubnetId",
-                                "--output", "text")
+    zones = run(*aws, "ec2", "describe-instance-type-offerings", "--location-type", "availability-zone",
+                "--filters", f"Name=instance-type,Values={args.instance}", "--query", "InstanceTypeOfferings[].Location",
+                "--output", "text").split()
+    subnets = [args.subnet] if args.subnet else run(
+        *aws, "ec2", "describe-subnets", "--filters", "Name=default-for-az,Values=true",
+        f"Name=availability-zone,Values={','.join(zones)}", "--query", "Subnets[].SubnetId", "--output", "text").split()
     data = user_data(USER_DATA.read_text(), bucket, commit, args.max_hours, split_runs)
     name = f"her2patch-{commit}-{len(split_runs)}runs"
     data_file = archive.parent / "user_data.sh"
     data_file.write_text(data)
-    instance = run(*aws, *instance_request(ami, args.instance, subnet, data_file, name))
+    instance = launch_in_some_zone(
+        subnets, lambda subnet: run(*aws, *instance_request(ami, args.instance, subnet, data_file, name)))
 
     flags = f"--profile {args.profile} --region {args.region}"
     print(f"started {instance} ({args.instance}, {ami}, commit {commit}, {len(split_runs)} runs, "
