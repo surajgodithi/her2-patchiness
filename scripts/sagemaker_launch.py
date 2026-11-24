@@ -39,7 +39,7 @@ import tempfile
 from datetime import datetime, timezone
 
 from her2patch.models import UNI2H
-from scripts.train import base_arm, resolve_encoder, run_name as train_run_name
+from scripts.train import COMMIT_ENV, base_arm, resolve_encoder, run_name as train_run_name
 
 IMAGE = "763104351884.dkr.ecr.us-east-1.amazonaws.com/pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker"
 ROLE = "her2patch-sagemaker"
@@ -65,9 +65,13 @@ def launch_encoder(arm, base, encoder):
     return resolve_encoder(base_arm(arm, base), encoder)
 
 
-def job_environment(encoder):
-    """Environment variables for the job: for UNI2-h, the secret's name (not the token) and where weights go."""
-    return {"HF_TOKEN_SECRET": HF_SECRET, "HF_HOME": HF_HOME} if encoder == UNI2H else {}
+def job_environment(encoder, commit):
+    """Environment variables for the job: the code's commit, and for UNI2-h the secret's name (not the token)
+    and where weights go."""
+    env = {COMMIT_ENV: commit}
+    if encoder == UNI2H:
+        env.update({"HF_TOKEN_SECRET": HF_SECRET, "HF_HOME": HF_HOME})
+    return env
 
 
 def training_request(job, train_args, bucket, role_arn, code_uri, region, instance, max_hours, commit,
@@ -156,7 +160,7 @@ def main():
 
     request = training_request(job, train_args, bucket, f"arn:aws:iam::{account}:role/{ROLE}", code_uri,
                                args.region, args.instance, args.max_hours, commit,
-                               environment=job_environment(args.encoder))
+                               environment=job_environment(args.encoder, commit))
     with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
         json.dump(request, f)
         f.flush()
