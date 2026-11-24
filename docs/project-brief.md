@@ -141,7 +141,7 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-11-11: Arm C seed 1 stopped early after epoch 12; best val MSE 0.0185 at epoch 7, about 11 billed hours ($12.42). Seed 2 and arm D's base are not decided yet. Every run so far is listed in `docs/sessions/2026-11-11-arm-c-seed-0-and-run-summary.md`.
 - 2026-11-10: The 224 px runs for arms A and B are done, three seeds each, and scored on val; see `docs/sessions/2026-11-10-review-tuhin-branches.md`. Arm A is worse at 224 px on every measure; arm B is about the same. Test is still held back.
 - 2026-11-24: Tuhin's plans 003 to 005 and Suraj's plans 001 and 002 are merged; see "Code and labels". Test is still held back.
-- 2026-11-24: Arm D is decided: a grid on arm A picks a and b by a win count over epochs 3 to 10 with a 10% MSE guard, then arm A gets two more seeds and arm C gets two; run names add tags for options that are not the defaults. See "Arm D" under "Fixed design". No arm D run has started.
+- 2026-11-24: Arm D is decided: a grid on arm A picks a and b by a win count over epochs 3 to 10 with a 10% MSE guard, then arm A gets two more seeds and arm C gets two; run names add tags for options that are not the defaults. See "Arm D" under "Fixed design". A 300-step arm D check passed on SageMaker (0.35 s per step), and stage 1 of the grid started the same day.
 
 ## Working rules
 

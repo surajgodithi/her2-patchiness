@@ -27,7 +27,9 @@ Suraj: pull new work from GitHub, merge what is ready, and do plans 001 and 002 
 - `predict` on arm A seed 1, val, Apple GPU, 2 min 20 s: 3,573 tiles, mean difference from the saved predictions 7.9e-5, max 0.013 (limits 5e-4 and 3e-2).
 - `score_predictions` on arm A seed 1 val: every expected number in plan 002 matched (wsi013 MSE 0.1050, within-case r 0.750; wsi013's share of the patchiness error 0.86, 0.73, 0.91, 0.15, 0.73).
 - 158 tests OK on `plan-002-predict-and-score`.
-- Not run: any AWS job, any training, arm C through `predict` (needs UNI2-h weights), anything on test.
+- Short arm D check on SageMaker, `DA-resnet50-448-sample-a0p0074-b0p107-wu0-s0` (300 steps, a = 0.0074, b = 0.107, no warm-up, commit `c851c66`): every loss term finite, 0.35 s per step (arm A 0.34), val scoring 27 s, 340 billed seconds; `config.json` and `best.pt` written.
+- Stage 1 of the grid started 2026-11-24 at 11:47 (Mac time), one job at a time from a queue on Suraj's Mac under `caffeinate -i`: a = 0.003, 0.01, 0.03, 0.1 with b = 0, then b = 0.03, 0.1, 0.3, 1 with a = 0; seed 0, 3 hour cap each. Results not in yet.
+- Not run: training to completion, arm C through `predict` (needs UNI2-h weights), anything on test.
 
 ## Seen in the tables, for the report (not a decision)
 
@@ -54,6 +56,6 @@ Suraj, 2026-11-24:
 ## Next steps
 
 1. Merge the run-name tags (branch `arm-d-run-name-tags`: `option_tags` and `run_name` in `scripts/train.py`, 3 new tests, 161 tests OK).
-2. `aws login --profile her2`. Then a short arm D check (300 steps), then the stage 1 grid on SageMaker, jobs back to back.
+2. Wait for stage 1 (about 7 to 13 hours). Don't leave tracked files uncommitted while it runs: the launcher refuses a dirty checkout.
 3. Rank the grid with `summarize_runs` against arm A's three seeds.
 4. Plan how to predict test for arm C (needs a GPU and the HF token).
