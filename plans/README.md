@@ -23,19 +23,21 @@ Keep this file current. When a plan below is done, a decision is made or a date 
 
 Gaps: nothing can score test yet; runs do not save their settings; every results table so far came from uncommitted scratch scripts; the proposal's shuffled-label, strong-cutoff and pathologist-order controls are not built.
 
-## Decisions waiting for Suraj (none decided)
+## Decisions for Suraj (1 to 4 decided 2026-11-24)
 
-| # | Decision | Claude's suggestion |
+| # | Decision | Claude's suggestion, or what was decided |
 |---|---|---|
-| 1 | Which baseline arm D retrains | Grid and ablations on arm A (about $1 to $2 and 1 hour a run), then the chosen a and b on arm C, two seeds (about $24, 22 hours) |
-| 2 | How a and b are chosen | Log-spaced grid, a from about 0.003 to 0.1 and b from about 0.03 to 1, one seed each, ranked on epochs 3–10 |
-| 3 | Report epochs 3–10 beside the best epoch | Yes, as a check; the best-epoch rule stays |
-| 4 | Add the plain L1 control to the ablations | Yes |
+| 1 | Which baseline arm D retrains | **Decided 2026-11-24:** grid and ablations on arm A, then the chosen a and b on arm A (seeds 1 and 2) and arm C (seeds 0 and 1) |
+| 2 | How a and b are chosen | **Decided 2026-11-24:** Tuhin's option A (PR #5): 8 one-term runs then 3 two-term runs; most wins over arm A by more than its seed SD, out if val MSE is more than 10% worse; see the brief, "Arm D" |
+| 3 | Report epochs 3–10 beside the best epoch | **Decided 2026-11-24:** yes; the grid is ranked on it; the best-epoch rule for checkpoints stays |
+| 4 | Add the plain L1 control to the ablations | **Decided 2026-11-24:** yes; its b and seed count are open |
 | 5 | Arm C seed 2 | Skip |
 | 6 | Tile edges | Close with no change; report the gap |
 | 7 | Arm C at 224 px | Run it (about $3 a run, estimated, not measured on AWS) |
 | 8 | Use EC2 for the arm C runs | Only if setup takes under half a day |
 | 9 | Definitions of the three promised controls | Not proposed yet |
+
+Arm D run names are decided too (2026-11-24, Tuhin's option B in PR #6): tags for options that are not the defaults.
 
 ## Proposed schedule
 
@@ -50,6 +52,19 @@ Gaps: nothing can score test yet; runs do not save their settings; every results
 Proposed runs come to about 54 GPU-hours and about $70.
 
 Slipped (2026-11-24): plans 001 to 005 are done, but no arm D run has started and decisions 1 to 4 are still open, so the Wed 11/25 freeze is out of reach. A new freeze date is not decided.
+
+Proposed (2026-11-24, not decided):
+
+| Dates | Work |
+|---|---|
+| Tue 11/24 | Run-name tags. Short arm D check on SageMaker. Start stage 1 of the grid. |
+| Wed 11/25 to Thu 11/26 | Stage 1 (8 runs, about 8 to 12 hours) and stage 2 (3 runs). Pick a and b. |
+| Thu 11/26 to Sat 11/28 | Arm A seeds 1 and 2 and the L1 control (about 4 hours), then arm D on C, two seeds (about 22 hours). |
+| Sun 11/29 | Freeze. Score test once, for every arm. |
+| Mon 11/30 to Thu 12/3 | Figures and writing only. |
+| Fri 12/4 | Submit. |
+
+This assumes jobs start back to back. SageMaker runs one job at a time, so every gap between jobs pushes the freeze back.
 
 ## Code plans
 

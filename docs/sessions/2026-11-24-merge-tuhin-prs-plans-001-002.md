@@ -1,4 +1,4 @@
-# 2026-11-24: Merge Tuhin's plans 003 to 005, build plans 001 and 002
+# 2026-11-24: Merge Tuhin's plans 003 to 005, build plans 001 and 002, decide arm D
 
 ## Goal
 
@@ -7,7 +7,8 @@ Suraj: pull new work from GitHub, merge what is ready, and do plans 001 and 002 
 **For Tuhin, in short:**
 - PRs #2, #3 and #4 (plans 003, 005, 004) are merged into `main`. #5 and #6 (the a and b rule, arm D run names) are still open and not decided.
 - Plans 001 and 002 are done on local branches, not pushed yet.
-- Decisions 1 to 4 in `plans/README.md` are still open, so no arm D run has started.
+- Plans 001 and 002 are merged too (PR #7).
+- Arm D is decided: your proposals #5 (option A) and #6 (option B) are adopted. The grid runs on arm A, and the finals on arm A and arm C. See "Arm D" in the brief. No arm D run has started.
 
 ## What changed (files and why)
 
@@ -15,6 +16,7 @@ Suraj: pull new work from GitHub, merge what is ready, and do plans 001 and 002 
 - `scripts/summarize_runs.py`, `tests/test_summarize.py` (plan 001, branch `plan-001-summarize-runs`): per-run and per-arm tables from `log.jsonl`, at the best epoch and as the mean of epochs 3 to 10, with the floors on val.
 - `scripts/predict.py`, `scripts/score_predictions.py`, `tests/test_predict.py` (plan 002, branch `plan-002-predict-and-score`, stacked on plan 001): predictions for any split from `best.pt`, per-case scoring next to the floors. `--split test` exits unless `--final` is passed.
 - `plans/README.md`: status rows for 001 to 005; a line that the 11/25 freeze slipped.
+- `docs/project-brief.md`: a new "Arm D" entry under "Fixed design"; the arm D items removed from the open lists; new scripts under "Code and labels"; two dated lines.
 - This note.
 
 ## Commands run and results
@@ -33,18 +35,25 @@ On val, the hematoxylin floor's proximity error (0.0328) is below every arm's, a
 
 ## Decisions made
 
-Suraj, 2026-11-24: merge PRs #2 to #4, and do plans 001 and 002 in this session.
+Suraj, 2026-11-24:
+- Merge PRs #2 to #4 and #7 (plans 001 and 002).
+- Decision 1: the a and b grid runs on arm A; the chosen pair then runs on arm A (seeds 1 and 2) and arm C (seeds 0 and 1).
+- Decision 2: Tuhin's option A (PR #5): a win count with a 10% val MSE guard. The baseline is arm A at 448 px, mean of epochs 3 to 10 over its three seeds. Its val MSE is 0.0358, so the guard is 0.0394.
+- Decision 3: grid runs are ranked on the mean of epochs 3 to 10. The best-epoch rule for checkpoints stays.
+- Decision 4: the L1 control is run.
+- Run names: Tuhin's option B (PR #6), with tags for options that differ from the defaults.
 
 ## Open questions
 
-- Decisions 1 to 4 in `plans/README.md`, and PRs #5 and #6. Decision 1 (arm D's base) blocks every arm D run.
-- A new freeze date. 11/25 is out of reach.
-- Whether to push the two branches and open a PR.
+- For the L1 control: which b it uses and how many seeds it gets.
+- A new freeze date. Sun 11/29 is proposed in `plans/README.md`, not decided.
+- Decisions 5 to 8 in `plans/README.md`.
+- Whether to merge PRs #5 and #6 as the record of the proposals, or close them.
 - The definitions of the three controls (decision 9). Tuhin's proposal is not in yet.
 
 ## Next steps
 
-1. Suraj: decide 1 to 4, #5 and #6.
-2. Push plans 001 and 002 and merge them.
-3. Short arm D check, then the stage 1 grid on SageMaker.
+1. Add the run-name tags to `run_name` in `scripts/train.py`, with tests.
+2. `aws login --profile her2`. Then a short arm D check (300 steps), then the stage 1 grid on SageMaker, jobs back to back.
+3. Rank the grid with `summarize_runs` against arm A's three seeds.
 4. Plan how to predict test for arm C (needs a GPU and the HF token).
