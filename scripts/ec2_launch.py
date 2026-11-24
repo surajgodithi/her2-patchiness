@@ -19,7 +19,6 @@ secret her2patch/hf-token.
 """
 
 import argparse
-import base64
 import re
 import shlex
 import subprocess
@@ -34,7 +33,10 @@ SAFE_ARG = re.compile(r"[A-Za-z0-9_.=+-]+")
 
 
 def run(*cmd):
-    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
+    done = subprocess.run(cmd, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"{' '.join(cmd[:6])} ... failed: {done.stderr.strip()}")
+    return done.stdout.strip()
 
 
 def check_runs(runs):
@@ -68,8 +70,11 @@ def user_data(template, bucket, commit, max_hours, split_runs):
     return "#!/bin/bash\n" + "\n".join(lines) + "\n" + body
 
 
-def instance_request(ami, instance, subnet, data, name):
-    """Arguments for `aws ec2 run-instances`: terminate on shutdown, 100 GB disk, IMDSv2 only, tagged."""
+def instance_request(ami, instance, subnet, data_file, name):
+    """Arguments for `aws ec2 run-instances`: terminate on shutdown, 100 GB disk, IMDSv2 only, tagged.
+
+    The startup script is passed as a file; the AWS CLI base64-encodes it.
+    """
     return ["ec2", "run-instances", "--image-id", ami, "--instance-type", instance, "--count", "1",
             "--subnet-id", subnet,
             "--iam-instance-profile", f"Name={PROFILE_ROLE}",
@@ -79,7 +84,7 @@ def instance_request(ami, instance, subnet, data, name):
             '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":100,"VolumeType":"gp3","DeleteOnTermination":true}}]',
             "--tag-specifications",
             f"ResourceType=instance,Tags=[{{Key=project,Value=her2patch}},{{Key=Name,Value={name}}}]",
-            "--user-data", base64.b64encode(data.encode()).decode(),
+            "--user-data", f"file://{data_file}",
             "--query", "Instances[0].InstanceId", "--output", "text"]
 
 
@@ -114,7 +119,9 @@ def main():
                                 "--output", "text")
     data = user_data(USER_DATA.read_text(), bucket, commit, args.max_hours, split_runs)
     name = f"her2patch-{commit}-{len(split_runs)}runs"
-    instance = run(*aws, *instance_request(ami, args.instance, subnet, data, name))
+    data_file = archive.parent / "user_data.sh"
+    data_file.write_text(data)
+    instance = run(*aws, *instance_request(ami, args.instance, subnet, data_file, name))
 
     flags = f"--profile {args.profile} --region {args.region}"
     print(f"started {instance} ({args.instance}, {ami}, commit {commit}, {len(split_runs)} runs, "
