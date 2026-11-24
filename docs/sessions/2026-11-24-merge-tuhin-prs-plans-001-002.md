@@ -53,7 +53,7 @@ Suraj, 2026-11-24:
 
 ## Next steps
 
-1. Add the run-name tags to `run_name` in `scripts/train.py`, with tests.
+1. Merge the run-name tags (branch `arm-d-run-name-tags`: `option_tags` and `run_name` in `scripts/train.py`, 3 new tests, 161 tests OK).
 2. `aws login --profile her2`. Then a short arm D check (300 steps), then the stage 1 grid on SageMaker, jobs back to back.
 3. Rank the grid with `summarize_runs` against arm A's three seeds.
 4. Plan how to predict test for arm C (needs a GPU and the HF token).

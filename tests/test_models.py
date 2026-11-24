@@ -10,6 +10,7 @@ from her2patch.metrics import tile_metrics
 from her2patch.models import Decoder, ResNetEncoder, StainMapModel, UNI2Encoder, masked_mse
 from argparse import Namespace
 
+from scripts.score_runs import arm_of
 from scripts.train import (base_arm, code_commit, epochs_since_best, loss_weights, predict, resolve_encoder,
                            run_config, run_name, score_val, selection_value, should_stop, val_loss, weights_to_save)
 
@@ -216,12 +217,32 @@ class ScoreValTest(unittest.TestCase):
 class ArmDTest(unittest.TestCase):
     def args(self, **kw):
         base = dict(arm="D", base="A", encoder="resnet50", size=448, balance="sample", moran_weight=1.0,
-                    stats_weight=0.5, seed=2)
+                    stats_weight=0.5, seed=2, window=5, min_window=3, spread="sd", moran_variance="own",
+                    warmup_epochs=2, select="val_mse")
         return Namespace(**{**base, **kw})
 
     def test_run_names(self):
         self.assertEqual(run_name(self.args()), "DA-resnet50-448-sample-a1-b0p5-s2")
         self.assertEqual(run_name(self.args(arm="A", base=None)), "A-resnet50-448-sample-s2")
+
+    def test_arm_d_names_tag_options_that_are_not_the_defaults(self):
+        self.assertEqual(run_name(self.args(moran_weight=0.01, stats_weight=0.1, seed=0)),
+                         "DA-resnet50-448-sample-a0p01-b0p1-s0")
+        self.assertEqual(run_name(self.args(moran_weight=0, stats_weight=0.3, window=1, min_window=1, seed=0)),
+                         "DA-resnet50-448-sample-a0-b0p3-w1m1-s0")
+        self.assertEqual(run_name(self.args(window=3, min_window=3)), "DA-resnet50-448-sample-a1-b0p5-w3m3-s2")
+        self.assertEqual(run_name(self.args(base="C", encoder="uni2h", spread="var", moran_variance="real",
+                                            warmup_epochs=0, select="val_loss")),
+                         "DC-uni2h-448-sample-a1-b0p5-var-mreal-wu0-selloss-s2")
+
+    def test_the_stats_only_run_and_the_l1_control_get_different_names(self):
+        stats_only = self.args(moran_weight=0, stats_weight=0.3)
+        l1_control = self.args(moran_weight=0, stats_weight=0.3, window=1, min_window=1)
+        self.assertNotEqual(run_name(stats_only), run_name(l1_control))
+        self.assertEqual(arm_of(run_name(l1_control)), "DA-resnet50-448-sample-a0-b0p3-w1m1")
+
+    def test_baseline_names_ignore_the_loss_options(self):
+        self.assertEqual(run_name(self.args(arm="B", base=None, window=1, min_window=1)), "B-resnet50-448-sample-s2")
 
     def test_base_arm(self):
         self.assertEqual(base_arm("D", "C"), "C")
