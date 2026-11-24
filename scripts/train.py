@@ -59,14 +59,35 @@ ARMS = {"A": False, "B": True, "C": True}  # baseline arm: encoder frozen
 SIZES = {448: 2, 224: 4}  # input px: reduction of the central 896 px
 
 
+WARMUP_EPOCHS = 2
+
+
+def option_tags(args):
+    """Arm D's tags for loss options that differ from the decided defaults, in a fixed order (decided 2026-11-24)."""
+    tags = []
+    if (args.window, args.min_window) != (WINDOW, MIN_WINDOW):
+        tags.append(f"w{args.window}m{args.min_window}")
+    if args.spread != "sd":
+        tags.append(args.spread)
+    if args.moran_variance != "own":
+        tags.append("mreal")
+    if args.warmup_epochs != WARMUP_EPOCHS:
+        tags.append(f"wu{args.warmup_epochs}")
+    if args.select != "val_mse":
+        tags.append("selloss")
+    return tags
+
+
 def run_name(args):
     """arm-encoder-size-balance-seed; arm D adds its base arm and loss weights, with p for the decimal point
-    (SageMaker job names allow no dots), e.g. DA-resnet50-448-sample-a0p5-b2-s0."""
+    (SageMaker job names allow no dots), then a tag for each loss option that is not the default,
+    e.g. DA-resnet50-448-sample-a0p5-b2-s0 or, for the L1 control, DA-resnet50-448-sample-a0-b0p3-w1m1-s0."""
     if args.arm == "D":
         def weight(w):
             return f"{w:g}".replace(".", "p")
+        tags = "".join(f"-{t}" for t in option_tags(args))
         return (f"D{args.base}-{args.encoder}-{args.size}-{args.balance}"
-                f"-a{weight(args.moran_weight)}-b{weight(args.stats_weight)}-s{args.seed}")
+                f"-a{weight(args.moran_weight)}-b{weight(args.stats_weight)}{tags}-s{args.seed}")
     return f"{args.arm}-{args.encoder}-{args.size}-{args.balance}-s{args.seed}"
 
 
@@ -197,7 +218,7 @@ def main():
     parser.add_argument("--encoder", default=None, help="default: resnet50 for arms A and B, uni2h for arm C")
     parser.add_argument("--moran-weight", type=float, default=0.0, help="arm D: a, on the local Moran's I term")
     parser.add_argument("--stats-weight", type=float, default=0.0, help="arm D: b, on the local mean and spread term")
-    parser.add_argument("--warmup-epochs", type=int, default=2, help="arm D: epochs of MSE only before the full loss")
+    parser.add_argument("--warmup-epochs", type=int, default=WARMUP_EPOCHS, help="arm D: epochs of MSE only before the full loss")
     parser.add_argument("--window", type=int, default=WINDOW, help="window for local mean and spread (5; 3 as a check)")
     parser.add_argument("--spread", choices=("sd", "var"), default="sd", help="local spread: SD or variance")
     parser.add_argument("--moran-variance", choices=("own", "real"), default="own",
