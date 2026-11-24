@@ -49,17 +49,19 @@ Gaps: nothing can score test yet; runs do not save their settings; every results
 
 Proposed runs come to about 54 GPU-hours and about $70.
 
+Slipped (2026-11-24): plans 001 to 005 are done, but no arm D run has started and decisions 1 to 4 are still open, so the Wed 11/25 freeze is out of reach. A new freeze date is not decided.
+
 ## Code plans
 
 Each file is self-contained and written for a session with no memory of the audit. Read the whole plan before starting, honor its STOP conditions, and update its row here when done. None of them launches an AWS job or touches test data.
 
 | Plan | Title | Priority | Effort | Depends on | Status |
 |------|-------|----------|--------|------------|--------|
-| [001](001-summarize-runs.md) | One committed script for every results table, with both readouts | P1 | S–M | — | TODO |
-| [002](002-predict-and-score-a-split.md) | Predict and score any split from a saved checkpoint | P1 | M | — | TODO |
-| [003](003-save-run-settings.md) | Save each run's settings and refuse to append to an old log | P1 | S | — | DONE on branch `plan-003-save-run-settings` (2026-11-23, Tuhin), not merged |
-| [004](004-measure-loss-terms.md) | Measure each loss term's value and gradient size | P2 | S | — | DONE on branch `plan-004-measure-loss-terms` (2026-11-23, Tuhin), not merged; step 3's check on arm A s1 not run (that run is not on Tuhin's Mac) |
-| [005](005-l1-control-test.md) | Pin the plain L1 control with tests | P2 | S | — | DONE on branch `plan-005-l1-control-test` (2026-11-23, Tuhin), not merged |
+| [001](001-summarize-runs.md) | One committed script for every results table, with both readouts | P1 | S–M | — | DONE on branch `plan-001-summarize-runs` (2026-11-24): `scripts/summarize_runs.py`; every expected number in step 3 matched |
+| [002](002-predict-and-score-a-split.md) | Predict and score any split from a saved checkpoint | P1 | M | — | DONE on branch `plan-002-predict-and-score` (2026-11-24): `scripts/predict.py` and `scripts/score_predictions.py`; val checks matched; arm C not checked (needs UNI2-h weights); no test predictions made |
+| [003](003-save-run-settings.md) | Save each run's settings and refuse to append to an old log | P1 | S | — | DONE (2026-11-23, Tuhin), merged as PR #2 on 2026-11-24 |
+| [004](004-measure-loss-terms.md) | Measure each loss term's value and gradient size | P2 | S | — | DONE (2026-11-23, Tuhin), merged as PR #4 on 2026-11-24; step 3's check on arm A s1 run 2026-11-24: a 0.0865 and b 0.298 by value, 0.0074 and 0.107 by gradient, as in the audit |
+| [005](005-l1-control-test.md) | Pin the plain L1 control with tests | P2 | S | — | DONE (2026-11-23, Tuhin), merged as PR #3 on 2026-11-24 |
 | [006](006-ec2-run-queue.md) | Run a queue of training runs on one EC2 instance that shuts itself down | P3 | M | 003 | TODO |
 
 Status values: TODO, IN PROGRESS, DONE, BLOCKED (with a one-line reason), REJECTED (with a one-line reason).
