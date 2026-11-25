@@ -43,6 +43,7 @@ Suraj decides these. Ask before acting on any of them.
 - Tile edges: on the first baseline, compare error on the outer ring of squares with the interior, then decide whether the input or the tiling needs to change.
 - Arm D's base and its second encoder were decided on 2026-11-24 (grid on arm A, then arm A and arm C); see "Arm D" under "Fixed design".
 - For arm D's L1 control: which b it uses and how many seeds it gets.
+- Arm D after stage 1 (2026-11-24): no stage 1 run wins any patchiness metric against arm A's four seeds. Whether stage 2 still runs (best a and best b by the tie-breaks) or arm D goes straight to the gradient-matched weights, and whether the Moran's I result below is looked into first.
 
 ## Open definitions
 
@@ -145,6 +146,7 @@ Add a dated line here whenever something in the plan PDF stops being true.
 - 2026-11-24: EC2 is in use: one g6.xlarge beside the one SageMaker job, so two runs train at once; see "Training" and "Code and labels". The plan's EC2 queue (plan 006) is replaced by `scripts/ec2_launch.py`.
 - 2026-11-24: Tuhin's plans 003 to 005 and Suraj's plans 001 and 002 are merged; see "Code and labels". Test is still held back.
 - 2026-11-24: Arm D is decided: a grid on arm A picks a and b by a win count over epochs 3 to 10 with a 10% MSE guard, then arm A gets two more seeds and arm C gets two; run names add tags for options that are not the defaults. See "Arm D" under "Fixed design". A 300-step arm D check passed on SageMaker (0.35 s per step), and stage 1 of the grid started the same day.
+- 2026-11-24: Stage 1 of the grid (8 runs, 4 on SageMaker and 4 on EC2 in parallel) and arm A seed 3 are done. Seed 3's val MSE over epochs 3 to 10 is 0.0421 (seeds 0 to 2: 0.0352 to 0.0366), and with it arm A's Moran's I SD is 0.0032, not 0.0005. Against the four seeds no run wins any metric and none is out on MSE; against three seeds a = 0.003 would win strong share only. Moran's I error rises with the Moran weight (0.180 for arm A, then 0.193, 0.204, 0.219, 0.250 for a = 0.003 to 0.1), and every b-only run is also worse than arm A on it. How arm D continues is open; see "Open decisions" and `docs/sessions/2026-11-24-merge-tuhin-prs-plans-001-002.md`.
 
 ## Working rules
 

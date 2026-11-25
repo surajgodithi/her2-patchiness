@@ -66,6 +66,8 @@ Proposed (2026-11-24, not decided):
 
 This assumes jobs start back to back. SageMaker runs one job at a time, so every gap between jobs pushes the freeze back.
 
+Done 2026-11-24 (evening): stage 1 (8 runs, about 50 minutes each, SageMaker and EC2 in parallel) and arm A seed 3. No stage 1 run wins a metric, so the Wed 11/25 to Thu 11/26 row (stage 2, pick a and b) waits for Suraj's call on how arm D continues; see the brief, "Open decisions".
+
 ## Code plans
 
 Each file is self-contained and written for a session with no memory of the audit. Read the whole plan before starting, honor its STOP conditions, and update its row here when done. None of them launches an AWS job or touches test data.
