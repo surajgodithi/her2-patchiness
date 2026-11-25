@@ -4,6 +4,13 @@
 
 After the stage 1 check (`docs/sessions/2026-11-24-moran-loss-check.md`), Suraj chose option C1 + C2: score each tile's global Moran's I in place of local Moran's I per square, and compute the pattern terms on the output clipped at 0. Then run a four-run grid on arm A and read it with the decided win rule. If nothing wins, arm D stops at stage 1. Test stays held back.
 
+**For Tuhin, in short** (everything since `3acd36e`; continued 2026-11-25):
+1. **Why stage 1 made Moran's I worse** (`docs/sessions/2026-11-24-moran-loss-check.md`, commit `a036a8c`). Not a bug, two causes:
+   - With the Moran term on, the raw output on the low cases sank below 0 on most squares, and the clip before scoring flattened it.
+   - The local Moran term is lowest for a map with no pattern: a constant map beats every trained model on it.
+2. **The fix, chosen by Suraj** (commit `6893cb3`): `--moran-form global --loss-input clipped`. Defaults are unchanged, and there are 178 tests.
+3. **Grid of four** (this note): every run wins Moran's I, and every run is worse on island count. Which a goes forward, stage 2 and the finals are open. Nothing is running on AWS.
+
 **In short:** all four runs win Moran's I against arm A's four seeds. No stage 1 run did. All four are also worse than arm A on island count, by more than arm A's seed SD. The decided tie-break picks a = 0.1, which is also worse on island size and proximity. Which a to carry forward, and whether stage 2 runs, is Suraj's call.
 
 ## What changed (files and why)
