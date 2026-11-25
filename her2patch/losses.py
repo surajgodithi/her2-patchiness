@@ -24,6 +24,17 @@ before Suraj decides (Tuhin's proposals 2026-11-10, defaults marked):
                      holds at least this many tissue squares (default 3).
                      Windows are tissue-only and stop at the tile edge.
 
+Options added 2026-11-24 by Suraj after the stage 1 check
+(docs/sessions/2026-11-24-moran-loss-check.md), defaults unchanged:
+
+    moran_form       "local" (default): L1 of local Moran's I per square, which
+                     a map with no pattern scores well on. "global": L1 of each
+                     tile's global Moran's I, the metric's value per tile.
+    loss_input       "raw" (default): every term sees the raw output. "clipped":
+                     the Moran and stats terms see the output clipped at 0, as
+                     scoring does; MSE still sees the raw output, which keeps
+                     the level anchored and gradients alive below 0.
+
 Every function takes torch tensors of shape (n, 14, 14): DAB maps and a bool
 tissue mask. Each term is a mean over each tile's scored squares, then a
 weighted mean over the tiles in the batch, as in masked_mse; a tile with no
@@ -103,15 +114,21 @@ def tile_average(values, mask):
     return (values * m).sum(dim=(1, 2)) / m.sum(dim=(1, 2)).clamp(min=1)
 
 
-def moran_term(prediction, dab, tissue, moran_variance="own"):
-    """Per tile: mean |local I(pred) - local I(real)| over squares with neighbours; 0 where the real map is flat."""
+def moran_term(prediction, dab, tissue, moran_variance="own", moran_form="local"):
+    """Per tile, 0 where the real map is flat: "local", mean |local I(pred) - local I(real)| over squares
+    with neighbours; "global", |global I(pred) - global I(real)|, the global I being the mean of local I."""
     if moran_variance not in ("own", "real"):
         raise ValueError(f"moran_variance must be 'own' or 'real', got {moran_variance!r}")
+    if moran_form not in ("local", "global"):
+        raise ValueError(f"moran_form must be 'local' or 'global', got {moran_form!r}")
     _, real_var = tile_mean_var(dab, tissue.to(dab.dtype))
     real_i, defined = local_morans_i(dab, tissue)
     pred_i, _ = local_morans_i(prediction, tissue, real_var if moran_variance == "real" else None)
     flat = real_var.sqrt() < FLAT_SD
-    per_tile = tile_average((pred_i - real_i).abs(), defined)
+    if moran_form == "local":
+        per_tile = tile_average((pred_i - real_i).abs(), defined)
+    else:
+        per_tile = (tile_average(pred_i, defined) - tile_average(real_i, defined)).abs()
     return torch.where(flat, torch.zeros_like(per_tile), per_tile)
 
 
@@ -128,16 +145,19 @@ def mse_term(prediction, dab, tissue):
 
 
 def patchiness_loss(prediction, dab, tissue, weight, a, b, window=WINDOW, spread="sd",
-                    moran_variance="own", min_window=MIN_WINDOW):
+                    moran_variance="own", min_window=MIN_WINDOW, moran_form="local", loss_input="raw"):
     """The total loss and each unweighted term, each a weighted mean over tiles.
 
     Returns a dict with "total", "mse", "moran" and "stats". With a = b = 0 the
     total equals masked_mse and the extra terms are still computed, for logging.
     """
+    if loss_input not in ("raw", "clipped"):
+        raise ValueError(f"loss_input must be 'raw' or 'clipped', got {loss_input!r}")
+    pattern = prediction.clamp(min=0) if loss_input == "clipped" else prediction
     terms = {
         "mse": mse_term(prediction, dab, tissue),
-        "moran": moran_term(prediction, dab, tissue, moran_variance),
-        "stats": stats_term(prediction, dab, tissue, window, spread, min_window),
+        "moran": moran_term(pattern, dab, tissue, moran_variance, moran_form),
+        "stats": stats_term(pattern, dab, tissue, window, spread, min_window),
     }
     terms = {k: (weight * v).mean() for k, v in terms.items()}
     terms["total"] = terms["mse"]

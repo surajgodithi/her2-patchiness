@@ -176,3 +176,66 @@ class PatchinessLossTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GlobalMoranAndClippedInputTest(unittest.TestCase):
+    """The options Suraj added on 2026-11-24 after the stage 1 check."""
+
+    def test_global_form_is_the_metric_difference_per_tile(self):
+        dab, tissue = random_maps()
+        pred = random_maps(seed=1)[0]
+        per_tile = losses.moran_term(pred, dab, tissue, moran_form="global").numpy()
+        expected = np.abs(morans_i(pred.numpy(), tissue.numpy()) - morans_i(dab.numpy(), tissue.numpy()))
+        np.testing.assert_allclose(per_tile, expected, rtol=1e-10)
+
+    def test_a_constant_prediction_scores_the_real_morans_i_under_the_global_form(self):
+        dab, tissue = random_maps()
+        constant = torch.full_like(dab, 0.2)
+        per_tile = losses.moran_term(constant, dab, tissue, moran_form="global").numpy()
+        np.testing.assert_allclose(per_tile, np.abs(morans_i(dab.numpy(), tissue.numpy())), rtol=1e-10)
+
+    def test_global_form_drops_flat_real_maps_and_rejects_unknown_forms(self):
+        dab, tissue = random_maps(2)
+        dab[0] = 0.1 + 0.001 * dab[0]
+        per_tile = losses.moran_term(random_maps(2, seed=1)[0], dab, tissue, moran_form="global")
+        self.assertEqual(per_tile[0].item(), 0)
+        self.assertGreater(per_tile[1].item(), 0)
+        with self.assertRaises(ValueError):
+            losses.moran_term(dab, dab, tissue, moran_form="median")
+
+    def test_clipped_input_scores_negative_values_as_0_and_leaves_mse_raw(self):
+        dab, tissue = random_maps()
+        pred = random_maps(seed=1)[0] - 0.25  # about half the squares below 0
+        weight = torch.ones(4, dtype=torch.float64)
+        clipped = losses.patchiness_loss(pred, dab, tissue, weight, a=1, b=1, loss_input="clipped")
+        on_clipped_map = losses.patchiness_loss(pred.clamp(min=0), dab, tissue, weight, a=1, b=1)
+        raw = losses.patchiness_loss(pred, dab, tissue, weight, a=1, b=1)
+        torch.testing.assert_close(clipped["moran"], on_clipped_map["moran"])
+        torch.testing.assert_close(clipped["stats"], on_clipped_map["stats"])
+        torch.testing.assert_close(clipped["mse"], raw["mse"])
+        with self.assertRaises(ValueError):
+            losses.patchiness_loss(pred, dab, tissue, weight, a=1, b=1, loss_input="softplus")
+
+    def test_mse_still_pulls_squares_below_0_up_with_clipped_input(self):
+        dab, tissue = random_maps()
+        pred = torch.full_like(dab, -0.1, requires_grad=True)
+        losses.patchiness_loss(pred, dab, tissue, torch.ones(4), a=1, b=1, loss_input="clipped")["total"].backward()
+        self.assertTrue(torch.isfinite(pred.grad).all())
+        self.assertTrue((pred.grad[tissue] < 0).all())
+
+    def test_global_form_gradients_match_finite_differences(self):
+        dab, tissue = random_maps(2, seed=3)
+        pred = (random_maps(2, seed=4)[0] - 0.1).requires_grad_()
+        weight = torch.tensor([1.0, 0.5], dtype=torch.float64)
+        for loss_input in ("raw", "clipped"):
+            def total(p):
+                return losses.patchiness_loss(p, dab, tissue, weight, a=0.7, b=1.3, moran_form="global",
+                                              loss_input=loss_input)["total"]
+            self.assertTrue(torch.autograd.gradcheck(total, (pred,)), loss_input)
+
+    def test_global_form_gradient_is_finite_for_a_constant_prediction(self):
+        dab, tissue = random_maps()
+        pred = torch.full_like(dab, 0.2, requires_grad=True)
+        losses.patchiness_loss(pred, dab, tissue, torch.ones(4), a=1, b=1, moran_form="global",
+                               loss_input="clipped")["total"].backward()
+        self.assertTrue(torch.isfinite(pred.grad).all())

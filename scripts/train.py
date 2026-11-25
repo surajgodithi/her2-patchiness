@@ -71,6 +71,10 @@ def option_tags(args):
         tags.append(args.spread)
     if args.moran_variance != "own":
         tags.append("mreal")
+    if args.moran_form != "local":
+        tags.append("mglob")
+    if args.loss_input != "raw":
+        tags.append("clip")
     if args.warmup_epochs != WARMUP_EPOCHS:
         tags.append(f"wu{args.warmup_epochs}")
     if args.select != "val_mse":
@@ -225,6 +229,10 @@ def main():
                         help="variance in the predicted map's local Moran's I: its own, or the real map's")
     parser.add_argument("--min-window", type=int, default=MIN_WINDOW,
                         help="fewest tissue squares in a window for its statistics to count")
+    parser.add_argument("--moran-form", choices=("local", "global"), default="local",
+                        help="Moran term: L1 of local Moran's I per square, or of each tile's global Moran's I")
+    parser.add_argument("--loss-input", choices=("raw", "clipped"), default="raw",
+                        help="what the Moran and stats terms see: the raw output, or it clipped at 0 (MSE stays raw)")
     parser.add_argument("--select", choices=("val_mse", "val_loss"), default="val_mse",
                         help="what picks the best epoch and drives early stopping")
     parser.add_argument("--size", type=int, choices=sorted(SIZES), default=448)
@@ -247,7 +255,7 @@ def main():
     base = base_arm(args.arm, args.base)
     args.encoder = resolve_encoder(base, args.encoder)
     loss_options = dict(window=args.window, spread=args.spread, moran_variance=args.moran_variance,
-                        min_window=args.min_window)
+                        min_window=args.min_window, moran_form=args.moran_form, loss_input=args.loss_input)
 
     name = run_name(args)
     out = args.out / name
