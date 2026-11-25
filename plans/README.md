@@ -68,6 +68,8 @@ This assumes jobs start back to back. SageMaker runs one job at a time, so every
 
 Done 2026-11-24 (evening): stage 1 (8 runs, about 50 minutes each, SageMaker and EC2 in parallel) and arm A seed 3. No stage 1 run wins a metric, so the Wed 11/25 to Thu 11/26 row (stage 2, pick a and b) waits for Suraj's call on how arm D continues; see the brief, "Open decisions". The Moran's I check is done (2026-11-24, `docs/sessions/2026-11-24-moran-loss-check.md`): not a bug; the clip at 0 explains most of it for a ≤ 0.03, the local term's preference for less pattern explains a = 0.1, and three options were put to Suraj. He chose (2026-11-24) the global Moran's I term with the clipped input (`--moran-form global --loss-input clipped`) and a four-run grid on arm A (a = 0.003 to 0.1, b = 0); if nothing wins, arm D stops at stage 1. Done 2026-11-25: every global run wins Moran's I and is worse on island count; which a goes forward, stage 2 and the finals wait for Suraj (`docs/sessions/2026-11-25-global-moran-grid.md`).
 
+**Where things stand and what to do next (2026-11-25):** see "Start here" in `docs/sessions/2026-11-25-global-moran-grid.md`. In short: the global Moran grid is done; Suraj picks a (rule: 0.1, suggestion: 0.01), decides stage 2 and the arm C options, then the arm D finals run, then freeze and test. The freeze date is still not decided.
+
 ## Code plans
 
 Each file is self-contained and written for a session with no memory of the audit. Read the whole plan before starting, honor its STOP conditions, and update its row here when done. None of them launches an AWS job or touches test data.

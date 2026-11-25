@@ -4,12 +4,45 @@
 
 After the stage 1 check (`docs/sessions/2026-11-24-moran-loss-check.md`), Suraj chose option C1 + C2: score each tile's global Moran's I in place of local Moran's I per square, and compute the pattern terms on the output clipped at 0. Then run a four-run grid on arm A and read it with the decided win rule. If nothing wins, arm D stops at stage 1. Test stays held back.
 
-**For Tuhin, in short** (everything since `3acd36e`; continued 2026-11-25):
-1. **Why stage 1 made Moran's I worse** (`docs/sessions/2026-11-24-moran-loss-check.md`, commit `a036a8c`). Not a bug, two causes:
-   - With the Moran term on, the raw output on the low cases sank below 0 on most squares, and the clip before scoring flattened it.
-   - The local Moran term is lowest for a map with no pattern: a constant map beats every trained model on it.
-2. **The fix, chosen by Suraj** (commit `6893cb3`): `--moran-form global --loss-input clipped`. Defaults are unchanged, and there are 178 tests.
-3. **Grid of four** (this note): every run wins Moran's I, and every run is worse on island count. Which a goes forward, stage 2 and the finals are open. Nothing is running on AWS.
+## Start here: where the project stands (2026-11-25)
+
+For whoever picks this up next. The report is due Fri 2026-12-04; nothing is running on AWS; test is still held back.
+
+**Done**
+- **Baselines on val:**
+  - arm A (fine-tuned ResNet-50): 4 seeds at 448 px, 3 at 224 px;
+  - arm B (frozen ResNet-50): 3 seeds at 448 and 3 at 224;
+  - arm C (frozen UNI2-h): seeds 0 and 1 at 448.
+- **Floors**, metrics, scripts for both readouts (`summarize_runs`), and predicting and scoring any split (`predict`, `score_predictions`).
+- **Arm D stage 1** (local Moran term, 8 runs): no run won any metric, and Moran's I got worse as a rose.
+  - Explained in `docs/sessions/2026-11-24-moran-loss-check.md`. It wasn't a bug: the clip at 0 caused most of it at small a, and at a = 0.1 the local term itself favours maps with no pattern.
+- **The fix**, chosen by Suraj, is `--moran-form global --loss-input clipped` (commit `6893cb3`). Its grid of four (below) wins Moran's I in every run, but island count gets worse in every run.
+
+**To decide first** (Suraj)
+1. **Which a goes forward.** The decided tie-break gives 0.1; Claude suggests 0.01, which does less damage on the other metrics.
+2. **Stage 2:** does a combined with b run with the new term?
+3. **Arm C finals:** do they use the new options?
+4. **Also open:**
+   - the L1 control's b and seed count;
+   - decisions 5 to 7 and 9 in `plans/README.md` (arm C seed 2, tile edges, arm C at 224 px, the three controls);
+   - the freeze date;
+   - Tuhin's open PRs #5 and #6, whose proposals were adopted but which are not merged or closed.
+
+**Then, in order**
+1. **Arm D finals on arm A**, seeds 1 and 2 (about 1 hour, SageMaker and EC2 in parallel). For example:
+
+   ```bash
+   uv run python -m scripts.sagemaker_launch --arm D --base A --moran-weight <a> --stats-weight 0 --moran-form global --loss-input clipped --seed 1 --max-hours 2
+   ```
+
+2. **Arm D on arm C**, seeds 0 and 1 (`--base C`, about 9 to 11 hours each, `--max-hours 20`), one on SageMaker and one on EC2.
+3. **The L1 control** and any controls that get approved.
+4. **Freeze.** Then predict and score test once for every arm (`scripts.predict --final`; arm C needs a GPU and the HF token).
+5. **Figures and the report.**
+
+**Watch out**
+- A run name has to fit 47 characters, and `job_name` doesn't check this. For example, `--warmup-epochs 0` with a = 0.01 is too long.
+- SageMaker runs one job at a time, and EC2 allows one g6.xlarge.
 
 **In short:** all four runs win Moran's I against arm A's four seeds. No stage 1 run did. All four are also worse than arm A on island count, by more than arm A's seed SD. The decided tie-break picks a = 0.1, which is also worse on island size and proximity. Which a to carry forward, and whether stage 2 runs, is Suraj's call.
 
