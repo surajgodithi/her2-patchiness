@@ -43,7 +43,7 @@ Suraj decides these. Ask before acting on any of them.
 - Tile edges: on the first baseline, compare error on the outer ring of squares with the interior, then decide whether the input or the tiling needs to change.
 - Arm D's base and its second encoder were decided on 2026-11-24 (grid on arm A, then arm A and arm C); see "Arm D" under "Fixed design".
 - For arm D's L1 control: which b it uses and how many seeds it gets.
-- Arm D after stage 1 (2026-11-24): no stage 1 run wins any patchiness metric against arm A's four seeds. Whether stage 2 still runs (best a and best b by the tie-breaks) or arm D goes straight to the gradient-matched weights, and whether the Moran's I result below is looked into first.
+- Arm D after stage 1 (2026-11-24): no stage 1 run wins any patchiness metric against arm A's four seeds. Whether stage 2 still runs (best a and best b by the tie-breaks) or arm D goes straight to the gradient-matched weights, and whether the Moran's I result below is looked into first. Looked into on 2026-11-24 (`docs/sessions/2026-11-24-moran-loss-check.md`): no bug. For a = 0.003 to 0.03 most of the rise comes from the clip at 0: the raw output on the low cases sinks below 0 on most squares, and raw Moran's I error is within arm A's seed range. At a = 0.1 the term itself pulls predicted Moran's I down, since it is lowest for a map with no pattern (a constant map beats every trained model on it). The options there (stop arm D at stage 1, run the fallback weights, or change the term or train on the clipped output) wait for Suraj.
 
 ## Open definitions
 

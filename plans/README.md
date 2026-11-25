@@ -66,7 +66,7 @@ Proposed (2026-11-24, not decided):
 
 This assumes jobs start back to back. SageMaker runs one job at a time, so every gap between jobs pushes the freeze back.
 
-Done 2026-11-24 (evening): stage 1 (8 runs, about 50 minutes each, SageMaker and EC2 in parallel) and arm A seed 3. No stage 1 run wins a metric, so the Wed 11/25 to Thu 11/26 row (stage 2, pick a and b) waits for Suraj's call on how arm D continues; see the brief, "Open decisions".
+Done 2026-11-24 (evening): stage 1 (8 runs, about 50 minutes each, SageMaker and EC2 in parallel) and arm A seed 3. No stage 1 run wins a metric, so the Wed 11/25 to Thu 11/26 row (stage 2, pick a and b) waits for Suraj's call on how arm D continues; see the brief, "Open decisions". The Moran's I check is done (2026-11-24, `docs/sessions/2026-11-24-moran-loss-check.md`): not a bug; the clip at 0 explains most of it for a ≤ 0.03, the local term's preference for less pattern explains a = 0.1, and three options wait for Suraj.
 
 ## Code plans
 
