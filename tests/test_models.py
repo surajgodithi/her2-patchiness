@@ -218,7 +218,7 @@ class ArmDTest(unittest.TestCase):
     def args(self, **kw):
         base = dict(arm="D", base="A", encoder="resnet50", size=448, balance="sample", moran_weight=1.0,
                     stats_weight=0.5, seed=2, window=5, min_window=3, spread="sd", moran_variance="own",
-                    warmup_epochs=2, select="val_mse")
+                    warmup_epochs=2, select="val_mse", moran_form="local", loss_input="raw")
         return Namespace(**{**base, **kw})
 
     def test_run_names(self):
@@ -234,6 +234,17 @@ class ArmDTest(unittest.TestCase):
         self.assertEqual(run_name(self.args(base="C", encoder="uni2h", spread="var", moran_variance="real",
                                             warmup_epochs=0, select="val_loss")),
                          "DC-uni2h-448-sample-a1-b0p5-var-mreal-wu0-selloss-s2")
+
+    def test_global_moran_and_clipped_loss_input_are_tagged_after_mreal(self):
+        self.assertEqual(run_name(self.args(moran_weight=0.003, stats_weight=0, seed=0, moran_form="global",
+                                            loss_input="clipped")),
+                         "DA-resnet50-448-sample-a0p003-b0-mglob-clip-s0")
+        self.assertEqual(run_name(self.args(moran_variance="real", moran_form="global", warmup_epochs=0)),
+                         "DA-resnet50-448-sample-a1-b0p5-mreal-mglob-wu0-s2")
+        for a in (0.003, 0.01, 0.03, 0.1):
+            name = run_name(self.args(moran_weight=a, stats_weight=0, seed=0, moran_form="global",
+                                      loss_input="clipped"))
+            self.assertLessEqual(len(name), 47, name)
 
     def test_the_stats_only_run_and_the_l1_control_get_different_names(self):
         stats_only = self.args(moran_weight=0, stats_weight=0.3)

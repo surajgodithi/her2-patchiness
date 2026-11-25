@@ -115,6 +115,8 @@ def main():
     parser.add_argument("--spread", choices=("sd", "var"), default="sd", help="as in scripts.train")
     parser.add_argument("--moran-variance", choices=("own", "real"), default="own", help="as in scripts.train")
     parser.add_argument("--min-window", type=int, default=3, help="as in scripts.train")
+    parser.add_argument("--moran-form", choices=("local", "global"), default="local", help="as in scripts.train")
+    parser.add_argument("--loss-input", choices=("raw", "clipped"), default="raw", help="as in scripts.train")
     parser.add_argument("--select", choices=("val_mse", "val_loss"), default="val_mse", help="as in scripts.train")
     parser.add_argument("--encoder", default=None, help="as in scripts.train")
     parser.add_argument("--size", type=int, choices=(448, 224), default=448)
@@ -149,7 +151,8 @@ def main():
     if args.arm == "D":
         train_args.update({"base": args.base, "moran-weight": args.moran_weight, "stats-weight": args.stats_weight,
                            "warmup-epochs": args.warmup_epochs, "window": args.window, "spread": args.spread,
-                           "moran-variance": args.moran_variance, "min-window": args.min_window})
+                           "moran-variance": args.moran_variance, "min-window": args.min_window,
+                           "moran-form": args.moran_form, "loss-input": args.loss_input})
     train_args["select"] = args.select
     job = job_name(train_run_name(args), datetime.now(timezone.utc))
 
