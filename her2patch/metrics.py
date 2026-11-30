@@ -23,8 +23,8 @@ def shifted(maps, dr, dc, pad):
     return padded[:, pad + dr : pad + dr + grid, pad + dc : pad + dc + grid]
 
 
-def strong(dab, tissue):
-    return (dab >= STRONG_DAB) & tissue
+def strong(dab, tissue, cutoff=STRONG_DAB):
+    return (dab >= cutoff) & tissue
 
 
 def tissue_sd(dab, tissue):
@@ -40,9 +40,9 @@ def is_flat(dab, tissue):
     return tissue_sd(dab, tissue) < FLAT_SD
 
 
-def strong_share(dab, tissue):
-    """Share of tissue squares with DAB of 0.2 or more."""
-    return strong(dab, tissue).sum(axis=(1, 2)) / tissue.sum(axis=(1, 2))
+def strong_share(dab, tissue, cutoff=STRONG_DAB):
+    """Share of tissue squares with DAB of 0.2 (or `cutoff`) or more."""
+    return strong(dab, tissue, cutoff).sum(axis=(1, 2)) / tissue.sum(axis=(1, 2))
 
 
 def island_sizes(strong_tile):
@@ -67,14 +67,14 @@ def island_sizes(strong_tile):
     return sizes
 
 
-def islands(dab, tissue):
+def islands(dab, tissue, cutoff=STRONG_DAB):
     """Island count and mean island size (squares) per tile; size is 0 with no islands.
 
     An island is an 8-connected group of at least 2 strong tissue squares.
     """
     count = np.zeros(len(dab))
     size = np.zeros(len(dab))
-    for i, tile in enumerate(strong(dab, tissue)):
+    for i, tile in enumerate(strong(dab, tissue, cutoff)):
         kept = [s for s in island_sizes(tile) if s >= MIN_ISLAND]
         if kept:
             count[i], size[i] = len(kept), np.mean(kept)
@@ -99,14 +99,14 @@ def morans_i(dab, tissue):
     return covariance / (variance + MORAN_EPS)
 
 
-def proximity(dab, tissue, radius=PROXIMITY_RADIUS):
+def proximity(dab, tissue, radius=PROXIMITY_RADIUS, cutoff=STRONG_DAB):
     """Share of weak tissue squares within `radius` squares of a strong one, diagonals included.
 
     Weak is any tissue square below the strong cutoff. A tile with no strong squares
     scores 0; a tile with no weak squares is NaN here, and patchiness_errors decides
     what that means.
     """
-    s = strong(dab, tissue)
+    s = strong(dab, tissue, cutoff)
     near = np.zeros_like(s)
     for dr in range(-radius, radius + 1):
         for dc in range(-radius, radius + 1):
@@ -118,34 +118,41 @@ def proximity(dab, tissue, radius=PROXIMITY_RADIUS):
     return np.where(n_weak > 0, share, np.nan)
 
 
-def tile_metrics(dab, tissue):
-    """Every metric per tile, keyed by name. Checks are marked."""
+def tile_metrics(dab, tissue, cutoff=STRONG_DAB):
+    """Every metric per tile, keyed by name. Checks are marked. `cutoff` is the strong cutoff (threshold control)."""
     dab = dab.astype(np.float64)
-    count, size = islands(dab, tissue)
+    count, size = islands(dab, tissue, cutoff)
     metrics = {
-        "strong share": strong_share(dab, tissue),
+        "strong share": strong_share(dab, tissue, cutoff),
         "island count": count,
         "island size": size,
         "Moran's I": morans_i(dab, tissue),
-        f"proximity r{PROXIMITY_RADIUS}": proximity(dab, tissue),
+        f"proximity r{PROXIMITY_RADIUS}": proximity(dab, tissue, cutoff=cutoff),
     }
     for radius in PROXIMITY_CHECK_RADII:
-        metrics[f"check: proximity r{radius}"] = proximity(dab, tissue, radius)
+        metrics[f"check: proximity r{radius}"] = proximity(dab, tissue, radius, cutoff)
     return metrics
 
 
-def patchiness_errors(case, prediction, real=None):
+def patchiness_errors(case, prediction, real=None, cutoff=STRONG_DAB):
     """Mean absolute error per metric over the case's tiles.
 
     Moran's I skips tiles whose real map is flat. Proximity skips tiles whose real
     map has no weak squares; a predicted map with no weak squares scores 1, since
     no weak square is far from a strong one. A metric with no scorable tile in the
-    case is NaN. Pass real=tile_metrics(case.dab, case.tissue) to reuse it across
-    predictions.
+    case is NaN. Pass real=tile_metrics(case.dab, case.tissue, cutoff) to reuse it
+    across predictions.
     """
-    real = tile_metrics(case.dab, case.tissue) if real is None else real
-    predicted = tile_metrics(prediction, case.tissue)
-    flat = is_flat(case.dab, case.tissue)
+    real = tile_metrics(case.dab, case.tissue, cutoff) if real is None else real
+    predicted = tile_metrics(prediction, case.tissue, cutoff)
+    return errors_between(predicted, real, is_flat(case.dab, case.tissue))
+
+
+def errors_between(predicted, real, flat):
+    """Mean absolute error per metric between two tile_metrics results, under patchiness_errors' rules.
+
+    flat marks the tiles whose real map is flat; Moran's I is not scored there.
+    """
     errors = {}
     for name in real:
         value = predicted[name]
