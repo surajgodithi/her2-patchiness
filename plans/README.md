@@ -30,12 +30,12 @@ Gaps: nothing can score test yet; runs do not save their settings; every results
 | 1 | Which baseline arm D retrains | **Decided 2026-11-24:** grid and ablations on arm A, then the chosen a and b on arm A (seeds 1 and 2) and arm C (seeds 0 and 1) |
 | 2 | How a and b are chosen | **Decided 2026-11-24:** Tuhin's option A (PR #5): 8 one-term runs then 3 two-term runs; most wins over arm A by more than its seed SD, out if val MSE is more than 10% worse; see the brief, "Arm D" |
 | 3 | Report epochs 3–10 beside the best epoch | **Decided 2026-11-24:** yes; the grid is ranked on it; the best-epoch rule for checkpoints stays |
-| 4 | Add the plain L1 control to the ablations | **Decided 2026-11-24:** yes; its b and seed count are open |
-| 5 | Arm C seed 2 | Skip |
-| 6 | Tile edges | Close with no change; report the gap |
-| 7 | Arm C at 224 px | Run it (about $3 a run, estimated, not measured on AWS) |
+| 4 | Add the plain L1 control to the ablations | **Decided 2026-11-24:** yes; **dropped 2026-11-30**, since b = 0 in the finals |
+| 5 | Arm C seed 2 | **Decided 2026-11-30:** skip |
+| 6 | Tile edges | **Decided 2026-11-30:** close with no change; report the gap |
+| 7 | Arm C at 224 px | **Decided 2026-11-30:** skip |
 | 8 | Use EC2 for the arm C runs | **Decided 2026-11-24:** yes, and for any run: one g6.xlarge beside the SageMaker job (`scripts/ec2_launch.py`) |
-| 9 | Definitions of the three promised controls | Not proposed yet |
+| 9 | Definitions of the three promised controls | **Decided 2026-11-30:** evaluation-only, from saved predictions; see the brief, "Definitions" |
 
 Arm D run names are decided too (2026-11-24, Tuhin's option B in PR #6): tags for options that are not the defaults.
 
@@ -68,7 +68,9 @@ This assumes jobs start back to back. SageMaker runs one job at a time, so every
 
 Done 2026-11-24 (evening): stage 1 (8 runs, about 50 minutes each, SageMaker and EC2 in parallel) and arm A seed 3. No stage 1 run wins a metric, so the Wed 11/25 to Thu 11/26 row (stage 2, pick a and b) waits for Suraj's call on how arm D continues; see the brief, "Open decisions". The Moran's I check is done (2026-11-24, `docs/sessions/2026-11-24-moran-loss-check.md`): not a bug; the clip at 0 explains most of it for a ≤ 0.03, the local term's preference for less pattern explains a = 0.1, and three options were put to Suraj. He chose (2026-11-24) the global Moran's I term with the clipped input (`--moran-form global --loss-input clipped`) and a four-run grid on arm A (a = 0.003 to 0.1, b = 0); if nothing wins, arm D stops at stage 1. Done 2026-11-25: every global run wins Moran's I and is worse on island count; which a goes forward, stage 2 and the finals wait for Suraj (`docs/sessions/2026-11-25-global-moran-grid.md`).
 
-**Where things stand and what to do next (2026-11-25):** see "Start here" in `docs/sessions/2026-11-25-global-moran-grid.md`. In short: the global Moran grid is done; Suraj picks a (rule: 0.1, suggestion: 0.01), decides stage 2 and the arm C options, then the arm D finals run, then freeze and test. The freeze date is still not decided.
+**2026-11-30:** Suraj decided the arm D finals (a = 0.01, b = 0, global + clipped, no stage 2; arm A s1, s2 and arm C s0, s1) and the cuts above. Proposed, not decided: freeze Tue 12/1 evening once the arm C finals end, score test Wed 12/2, write Wed to Thu, submit Fri 12/4.
+
+**Where things stood (2026-11-25):** see "Start here" in `docs/sessions/2026-11-25-global-moran-grid.md`. In short: the global Moran grid is done; Suraj picks a (rule: 0.1, suggestion: 0.01), decides stage 2 and the arm C options, then the arm D finals run, then freeze and test. The freeze date is still not decided.
 
 ## Code plans
 
