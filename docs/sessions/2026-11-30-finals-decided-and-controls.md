@@ -46,3 +46,9 @@ Suraj, 2026-11-30:
 1. Watch the finals. Arm C s0 turns its Moran term on at epoch 3, about 1¾ h in; it is the first arm C run with the term. The arm C runs should end Tue 12/1, by midday to evening.
 2. While those run: report draft and figures from the existing runs.
 3. At the freeze: `scripts.predict --final` and `score_predictions` / `score_controls --split test --final` for every arm.
+
+## Later the same session: material for the report
+
+- **`docs/report-material.md`:** setup facts for Methods, the val results at both readouts with the floors, the controls, the arm D story (stage 1 failure and why, then the global grid and the choice of a), smaller findings, limitations and figure captions. Every number in it was rechecked against `summarize_runs`, `score_predictions` and `score_controls` output from this session. Test and the arm D finals are marked pending.
+- **`scripts/report_figures.py` and `figures/*.png`:** example tiles, val curves, wsi013's share of the error, and the Moran grid. Run with `uv run --offline --with matplotlib`. matplotlib comes from uv's cache and isn't added to the project, since PyPI downloads timed out.
+- **Not done:** figures with the arm D finals and test numbers (they wait for the freeze).
