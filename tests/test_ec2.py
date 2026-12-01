@@ -1,7 +1,7 @@
 import unittest
 
-from scripts.ec2_launch import (USER_DATA, Failed, check_runs, instance_request, launch_in_some_zone, needs_hf_token,
-                                user_data)
+from scripts.ec2_launch import (USER_DATA, Failed, check_predicts, check_runs, instance_request, launch_in_some_zone,
+                                needs_hf_token, user_data)
 
 
 class CheckRunsTest(unittest.TestCase):
@@ -41,6 +41,28 @@ class UserDataTest(unittest.TestCase):
         data = user_data(USER_DATA.read_text(), "b", "c", 20, check_runs(["--arm C"]))
         self.assertIn("HF_SECRET=her2patch/hf-token", data)
         self.assertNotIn("HF_TOKEN=hf_", data)
+
+
+class PredictsTest(unittest.TestCase):
+    FOLDER = "C-uni2h-448-sample-s1-20261111-181026/C-uni2h-448-sample-s1"
+
+    def test_folder_then_plain_arguments(self):
+        self.assertEqual(check_predicts([f"{self.FOLDER} --arm C --split test --final"]),
+                         [[self.FOLDER, "--arm", "C", "--split", "test", "--final"]])
+
+    def test_bad_folders_and_arguments_are_refused(self):
+        for bad in ["--arm C --split test", "../x --arm C", "a/b/c --arm C", f"{self.FOLDER} --arm C;ls",
+                    f"{self.FOLDER} --arm A --out x", f"{self.FOLDER}"]:
+            with self.assertRaises(ValueError, msg=bad):
+                check_predicts([bad])
+
+    def test_uni2h_predictions_get_the_secret_name(self):
+        resnet = check_predicts(["A-x/A --arm A --split test --final"])
+        self.assertIn("HF_SECRET=''", user_data(USER_DATA.read_text(), "b", "c", 1, [], resnet))
+        uni2h = check_predicts([f"{self.FOLDER} --arm C --split test --final"])
+        data = user_data(USER_DATA.read_text(), "b", "c", 1, [], uni2h)
+        self.assertIn("HF_SECRET=her2patch/hf-token", data)
+        self.assertIn(f"PREDICTS='{self.FOLDER} --arm C --split test --final'", data)
 
 
 class InstanceRequestTest(unittest.TestCase):

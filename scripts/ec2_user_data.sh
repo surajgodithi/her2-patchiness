@@ -1,11 +1,13 @@
 #!/bin/bash
 # Startup script for one EC2 training instance; scripts/ec2_launch.py fills in the settings above this line
-# (BUCKET, COMMIT, MAX_MINUTES, HF_SECRET, RUNS) and passes it as the instance's user data.
+# (BUCKET, COMMIT, MAX_MINUTES, HF_SECRET, RUNS, PREDICTS) and passes it as the instance's user data.
 #
 # It runs as root at first boot. It sets a hard shutdown timer, fetches the code and data from the project's
 # S3 bucket, installs the uv.lock packages, then runs each line of RUNS as the arguments of scripts.train,
 # one after another. Each run's folder is copied to s3://BUCKET/runs/<run name>-<UTC time>/ every 2 minutes
-# while it trains, as SageMaker jobs do, so fetching works the same way. This log goes to
+# while it trains, as SageMaker jobs do, so fetching works the same way. Then each line of PREDICTS (a run
+# folder <job>/<name> under s3://BUCKET/runs/, then scripts.predict arguments) fetches that run's best.pt,
+# predicts, and copies predictions_<split>.npz and predict.log back into the same folder. This log goes to
 # s3://BUCKET/ec2/<instance id>.log. When the queue ends or anything fails, the machine shuts down, and the
 # launcher sets shutdown to terminate it, so it stops billing. The Hugging Face token (UNI2-h runs only) is
 # read from the AWS secret into the training environment and never printed.
@@ -76,3 +78,24 @@ while IFS= read -r line; do
   tail -5 "$out/train.log"
   step "run $i (${job:-no run folder}) exit ${code}: $line"
 done <<< "$RUNS"
+
+j=0
+while IFS= read -r line; do
+  [ -z "$line" ] && continue
+  j=$((j + 1))
+  read -r src rest <<< "$line"
+  dir="$WORK/predict/$j/$(basename "$src")"
+  mkdir -p "$dir"
+  if ! aws s3 cp --only-show-errors "s3://${BUCKET}/runs/${src}/best.pt" "$dir/"; then
+    step "prediction $j: no best.pt in runs/${src}"
+    continue
+  fi
+  # shellcheck disable=SC2086  # rest is a list of arguments
+  LD_LIBRARY_PATH="$NVLIBS" uv run --frozen python -m scripts.predict "$dir" --workers 4 $rest \
+    --tiles "$WORK/tiles" --labels "$WORK/data/labels" --scores "$WORK/data/HER2match_scores.csv" \
+    > "$dir/predict.log" 2>&1
+  code=$?
+  tail -3 "$dir/predict.log"
+  aws s3 sync --only-show-errors --exclude best.pt "$dir/" "s3://${BUCKET}/runs/${src}/"
+  step "prediction $j (${src}) exit ${code}: ${rest}"
+done <<< "$PREDICTS"

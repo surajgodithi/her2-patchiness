@@ -13,6 +13,13 @@ layout as SageMaker jobs, and the instance's log in s3://<bucket>/ec2/<instance 
 shuts down, and so terminates, when its queue ends, when anything fails, or after --max-hours, whichever
 comes first. Runs on arm C (or D on C) get the name of the Hugging Face token secret, never the token.
 
+Each --predict is a finished run's S3 folder under runs/ (<job>/<name>) followed by scripts.predict
+arguments; after the training queue, the instance fetches that run's best.pt, predicts, and copies the
+predictions_<split>.npz back into the same S3 folder:
+
+    uv run python -m scripts.ec2_launch --max-hours 3 \\
+        --predict "C-uni2h-448-sample-s1-20261111-181026/C-uni2h-448-sample-s1 --arm C --split test --final"
+
 One-time AWS setup, done 2026-11-24 in us-east-1: IAM role and instance profile her2patch-ec2, which EC2
 assumes; its inline policy her2patch-ec2 can list the bucket, read and write its objects, and read the
 secret her2patch/hf-token.
@@ -30,6 +37,7 @@ PROFILE_ROLE = "her2patch-ec2"
 AMI_PARAMETER = "/aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-ubuntu-22.04/latest/ami-id"
 USER_DATA = Path(__file__).with_name("ec2_user_data.sh")
 SAFE_ARG = re.compile(r"[A-Za-z0-9_.=+-]+")
+RUN_FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
 class Failed(Exception):
@@ -69,8 +77,18 @@ def check_runs(runs):
     return split
 
 
+def check_predicts(predicts):
+    """Each prediction's run folder (<job>/<name>) and scripts.predict arguments, split and checked as for runs."""
+    split = [shlex.split(p) for p in predicts]
+    for args in split:
+        if not args or not RUN_FOLDER.fullmatch(args[0]):
+            raise ValueError(f"a prediction starts with a run folder <job>/<name>, got {args!r}")
+        check_runs([" ".join(args[1:])])
+    return split
+
+
 def needs_hf_token(split_runs):
-    """True when any run uses UNI2-h: arm C, or arm D with --base C."""
+    """True when any run (or prediction, given its arguments) uses UNI2-h: arm C, or arm D with --base C."""
     for args in split_runs:
         pairs = dict(zip(args, args[1:]))
         if pairs.get("--arm") == "C" or (pairs.get("--arm") == "D" and pairs.get("--base") == "C"):
@@ -78,11 +96,13 @@ def needs_hf_token(split_runs):
     return False
 
 
-def user_data(template, bucket, commit, max_hours, split_runs):
+def user_data(template, bucket, commit, max_hours, split_runs, split_predicts=()):
     """The startup script with its settings prepended as shell variables."""
+    uni2h = needs_hf_token(split_runs) or needs_hf_token([args[1:] for args in split_predicts])
     settings = {"BUCKET": bucket, "COMMIT": commit, "MAX_MINUTES": str(int(max_hours * 60)),
-                "HF_SECRET": HF_SECRET if needs_hf_token(split_runs) else "",
-                "RUNS": "\n".join(" ".join(args) for args in split_runs)}
+                "HF_SECRET": HF_SECRET if uni2h else "",
+                "RUNS": "\n".join(" ".join(args) for args in split_runs),
+                "PREDICTS": "\n".join(" ".join(args) for args in split_predicts)}
     lines = [f"{k}={shlex.quote(v)}" for k, v in settings.items()]
     body = template.split("\n", 1)[1]  # drop the template's own #! line
     return "#!/bin/bash\n" + "\n".join(lines) + "\n" + body
@@ -108,21 +128,26 @@ def instance_request(ami, instance, subnet, data_file, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--run", action="append", required=True, help="scripts.train arguments for one run")
+    parser.add_argument("--run", action="append", default=[], help="scripts.train arguments for one run")
+    parser.add_argument("--predict", action="append", default=[],
+                        help="a finished run's S3 folder <job>/<name>, then scripts.predict arguments")
     parser.add_argument("--max-hours", type=float, required=True, help="the instance shuts down after this")
     parser.add_argument("--instance", default="g6.xlarge")
     parser.add_argument("--subnet", default=None, help="default: try each default subnet that offers the type")
     parser.add_argument("--profile", default="her2")
     parser.add_argument("--region", default="us-east-1")
     args = parser.parse_args()
+    if not args.run and not args.predict:
+        parser.error("give at least one --run or --predict")
     try:
         split_runs = check_runs(args.run)
-        launch(args, split_runs)
+        split_predicts = check_predicts(args.predict)
+        launch(args, split_runs, split_predicts)
     except (ValueError, Failed) as e:
         raise SystemExit(str(e))
 
 
-def launch(args, split_runs):
+def launch(args, split_runs, split_predicts):
     """Upload the code at HEAD and start one instance with the startup script; print how to follow it."""
     if run("git", "status", "--porcelain"):
         raise SystemExit("commit or stash your changes first: the instance runs the code at HEAD")
@@ -142,15 +167,15 @@ def launch(args, split_runs):
     subnets = [args.subnet] if args.subnet else run(
         *aws, "ec2", "describe-subnets", "--filters", "Name=default-for-az,Values=true",
         f"Name=availability-zone,Values={','.join(zones)}", "--query", "Subnets[].SubnetId", "--output", "text").split()
-    data = user_data(USER_DATA.read_text(), bucket, commit, args.max_hours, split_runs)
-    name = f"her2patch-{commit}-{len(split_runs)}runs"
+    data = user_data(USER_DATA.read_text(), bucket, commit, args.max_hours, split_runs, split_predicts)
+    name = f"her2patch-{commit}-{len(split_runs)}runs-{len(split_predicts)}predicts"
     data_file = archive.parent / "user_data.sh"
     data_file.write_text(data)
     instance = launch_in_some_zone(
         subnets, lambda subnet: run(*aws, *instance_request(ami, args.instance, subnet, data_file, name)))
 
     flags = f"--profile {args.profile} --region {args.region}"
-    print(f"started {instance} ({args.instance}, {ami}, commit {commit}, {len(split_runs)} runs, "
+    print(f"started {instance} ({args.instance}, {ami}, commit {commit}, {len(split_runs)} runs, {len(split_predicts)} predictions, "
           f"shuts down after {args.max_hours:g} h)")
     print(f"  state: aws ec2 describe-instances --instance-ids {instance} "
           f"--query 'Reservations[0].Instances[0].State.Name' --output text {flags}")
