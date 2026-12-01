@@ -52,3 +52,13 @@ Suraj, 2026-11-30:
 - **`docs/report-material.md`:** setup facts for Methods, the val results at both readouts with the floors, the controls, the arm D story (stage 1 failure and why, then the global grid and the choice of a), smaller findings, limitations and figure captions. Every number in it was rechecked against `summarize_runs`, `score_predictions` and `score_controls` output from this session. Test and the arm D finals are marked pending.
 - **`scripts/report_figures.py` and `figures/*.png`:** example tiles, val curves, wsi013's share of the error, and the Moran grid. Run with `uv run --offline --with matplotlib`. matplotlib comes from uv's cache and isn't added to the project, since PyPI downloads timed out.
 - **Not done:** figures with the arm D finals and test numbers (they wait for the freeze).
+
+## Overnight (to 02:00 UTC 12/1): the arm A finals are done
+
+- Arm D on arm A, seeds 1 and 2: both done on EC2. Seed 1 had its best at epoch 4 (val MSE 0.0287) and stopped after epoch 10. Seed 2 had its best at epoch 6 (0.0277) and stopped after epoch 11.
+- `scripts.summarize_runs`, three arm D seeds (grid s0, s1, s2) against arm A's four, mean of epochs 3–10:
+  - Moran's I 0.165 ± 0.003 against 0.180 ± 0.003, so arm D wins Moran's I. Every arm D seed is below every arm A seed.
+  - Val MSE 0.0364 against 0.0373. Island count 0.413 against 0.409. The other metrics are within arm A's seed SD.
+  - At the best epoch there is no clear difference. These results are now in `docs/report-material.md`, section 4.
+- Arm C with the term, seed 0 (SageMaker): epoch 1 val MSE 0.0363 and epoch 2 0.0263, both warm-up epochs with MSE only. Epoch 3, the first with the term, was still running.
+- Arm C with the term, seed 1 (EC2): started 01:12 UTC, 3.34 s per step.

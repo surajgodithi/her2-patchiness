@@ -6,7 +6,7 @@ The fixed design is `docs/project-brief.md`; where this file and the brief diffe
 
 ## Pending (fill in after the freeze)
 
-- **Arm D finals:** arm A with the global Moran term (a = 0.01, b = 0) at seeds 1 and 2, giving 3 seeds with grid seed 0; and arm C with the term at seeds 0 and 1. All four were launched 2026-11-30 23:32 UTC.
+- **Arm D finals on arm C:** seeds 0 and 1 with the global Moran term (a = 0.01, b = 0), launched 2026-11-30 and 2026-12-01; they should end Tue 12/1. The arm A finals are done (section 4).
 - **Test** for every arm, scored once after the freeze: `scripts.predict --final`, then `scripts.score_predictions --split test --final` and `scripts.score_controls --split test --final`. Test has one 3+ case, wsi009.
 - Rerun `uv run --offline --with matplotlib python -m scripts.report_figures` once the finals are in, if the figures should show them.
 
@@ -212,9 +212,22 @@ The term was changed to the L1 difference in each tile's global Moran's I (the m
 - **Stage 2 (adding b) was not run:** no stats-only run won anything in stage 1.
 - **The L1 control was dropped:** it tests the stats term, and b = 0.
 
-**Caution.** At the best epoch, the single a = 0.01 run (seed 0) looks worse than arm A (MSE 0.0278, island count 0.61). That's one seed at a noisy low point; wait for seeds 1 and 2.
+### Finals on arm A: three seeds (done 2026-12-01)
 
-**Reading for the report.** A loss aimed directly at a spatial statistic moves that statistic, but here it trades against another one (island count). The patchiness metrics are not one thing, which is why the brief reports each separately with no combined score.
+Seeds 1 and 2 with a = 0.01, b = 0, global + clipped, plus grid seed 0, against arm A's four seeds (`uv run python -m scripts.summarize_runs runs/A-resnet50-448-sample-s*/* runs/DA-resnet50-448-sample-a0p01-b0-mglob-clip-s*/*`). Mean ± SD over seeds:
+
+| Readout | Arm | val MSE | Strong share | Island count | Island size | Moran's I | Proximity |
+|---|---|---|---|---|---|---|---|
+| Epochs 3–10 | A (4 seeds) | 0.0373 ± 0.0032 | 0.056 ± 0.005 | 0.409 ± 0.022 | 6.16 ± 0.29 | 0.180 ± 0.003 | 0.108 ± 0.007 |
+| Epochs 3–10 | D on A (3 seeds) | 0.0364 ± 0.0018 | 0.055 ± 0.002 | 0.413 ± 0.030 | 6.08 ± 0.03 | **0.165 ± 0.003** | 0.108 ± 0.004 |
+| Best epoch | A (4 seeds) | 0.0233 ± 0.0071 | 0.036 ± 0.012 | 0.429 ± 0.092 | 5.04 ± 0.74 | 0.177 ± 0.012 | 0.091 ± 0.028 |
+| Best epoch | D on A (3 seeds) | 0.0281 ± 0.0006 | 0.045 ± 0.003 | 0.447 ± 0.140 | 5.51 ± 0.60 | 0.173 ± 0.014 | 0.100 ± 0.023 |
+
+- **Epochs 3–10:** the term lowers Moran's I error by 0.015, about 5 of arm A's seed SDs. Every arm D seed (0.162, 0.166, 0.168) is below every arm A seed (0.178 to 0.185). The other four metrics and val MSE stay within arm A's seed SD. The island-count cost seen on grid seed 0 (0.447) does not hold up: seeds 1 and 2 score 0.392 and 0.401.
+- **Best epoch:** no clear difference. Moran's I is 0.173 against 0.177, well inside the seed spread. Arm D's MSE is higher (0.0281 against 0.0233), but arm A's best-epoch MSE spreads over 0.018 to 0.034 across its seeds.
+- So the gain shows on a typical epoch and is lost in the noise of the best-epoch pick. The report should give both readouts.
+
+**Reading for the report.** A loss aimed directly at a spatial statistic moves that statistic. On one seed it looked like a trade against island count. With three seeds, Moran's I improves and nothing else changes beyond seed noise. The patchiness metrics are still not one thing: the term moves Moran's I only. That's why the brief reports each metric separately, with no combined score.
 
 ## 5. Smaller findings
 
