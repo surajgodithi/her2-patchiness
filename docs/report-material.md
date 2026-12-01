@@ -1,12 +1,12 @@
 # Material for the final report
 
-Numbers, tables, figures and wording to draw on for the CS 230 report. Written 2026-11-30 from runs and scripts in this repo. **Every number here is on val. Test has not been scored yet**, and the arm D finals are still training (see "Pending"). Each section names the command or file it comes from, so a number can be rechecked.
+Numbers, tables, figures and wording to draw on for the CS 230 report. Written 2026-11-30 from runs and scripts in this repo. **Every number here is on val. Test has not been scored yet**, and the arm D finals are done (section 4). Each section names the command or file it comes from, so a number can be rechecked.
 
 The fixed design is `docs/project-brief.md`; where this file and the brief differ, the brief wins.
 
 ## Pending (fill in after the freeze)
 
-- **Arm D finals on arm C:** seeds 0 and 1 with the global Moran term (a = 0.01, b = 0), launched 2026-11-30 and 2026-12-01; they should end Tue 12/1. The arm A finals are done (section 4).
+- **Arm D finals:** all done (2026-12-01). See section 4 for both encoders and section 3 for their controls.
 - **Test** for every arm, scored once after the freeze: `scripts.predict --final`, then `scripts.score_predictions --split test --final` and `scripts.score_controls --split test --final`. Test has one 3+ case, wsi009.
 - Rerun `uv run --offline --with matplotlib python -m scripts.report_figures` once the finals are in, if the figures should show them.
 
@@ -136,11 +136,13 @@ These come from `uv run python -m scripts.score_controls --split val <runs>`, on
 | A (4 seeds) | 0.036 → 0.063 | 0.43 → 0.47 | 5.04 → 9.11 | 0.177 → 0.206 | 0.091 → 0.112 |
 | B (3) | 0.047 → 0.068 | 0.59 → 0.63 | 5.73 → 9.03 | 0.175 → 0.204 | 0.119 → 0.139 |
 | C (2) | 0.031 → 0.060 | 0.39 → 0.46 | 4.66 → 8.71 | 0.170 → 0.203 | 0.065 → 0.093 |
+| D on A (3) | 0.045 → 0.066 | 0.45 → 0.48 | 5.51 → 8.97 | 0.173 → 0.212 | 0.100 → 0.117 |
+| D on C (2) | 0.030 → 0.061 | 0.42 → 0.50 | 4.58 → 8.83 | 0.146 → 0.168 | 0.067 → 0.098 |
 
 - Every model is better on its own tile for every metric, so the predictions carry tile-specific information.
 - The gap is large for strong share and island size (the error nearly doubles) and small for island count and Moran's I (+10–20%). The models place stain in the right tiles more reliably than they reproduce its spatial texture within a tile.
 
-**Strong cutoff.** Strong share, island count, island size and proximity were re-scored at cutoffs of 0.15 and 0.25. The order is the same at all three cutoffs: C ≤ A < B on every one of these metrics, by arm means. The conclusions do not hang on the 0.2 cutoff.
+**Strong cutoff.** Strong share, island count, island size and proximity were re-scored at cutoffs of 0.15 and 0.25. The order is the same at all three cutoffs: C ≤ A < B on every one of these metrics, by arm means. The conclusions do not hang on the 0.2 cutoff. The arm D finals keep this order too: arm D on C beats arm D on A on all four metrics at every cutoff.
 
 **Pathologist order.** Spearman's rho over the 6 val cases, between each case's mean predicted DAB and its HER2 score:
 
@@ -149,11 +151,13 @@ These come from `uv run python -m scripts.score_controls --split val <runs>`, on
 | A | 0.17 ± 0.15 |
 | B | 0.33 ± 0.12 |
 | C | 0.49 ± 0.15 |
+| D on A | 0.61 ± 0.24 |
+| D on C | 0.38 ± 0.00 |
 | Real DAB maps | 0.59 |
 | Score floors (given the score) | 0.98 and 0.88 |
 
 - Even the real stain doesn't order the val cases perfectly: wsi013 (3+) is clearly highest, but the 2+ and 1+ cases' mean DAB doesn't follow their scores.
-- The models recover part of this order, and UNI2-h the most. With 6 cases this check is weak; report it as a sanity check only.
+- The models recover part of this order, and among the baselines UNI2-h does best. With the loss, arm A rises to 0.61 and arm C falls to 0.38. With 6 cases and SDs this large, this check is weak; report it as a sanity check only.
 
 ## 4. The patchiness loss (arm D)
 
@@ -227,7 +231,26 @@ Seeds 1 and 2 with a = 0.01, b = 0, global + clipped, plus grid seed 0, against 
 - **Best epoch:** no clear difference. Moran's I is 0.173 against 0.177, well inside the seed spread. Arm D's MSE is higher (0.0281 against 0.0233), but arm A's best-epoch MSE spreads over 0.018 to 0.034 across its seeds.
 - So the gain shows on a typical epoch and is lost in the noise of the best-epoch pick. The report should give both readouts.
 
-**Reading for the report.** A loss aimed directly at a spatial statistic moves that statistic. On one seed it looked like a trade against island count. With three seeds, Moran's I improves and nothing else changes beyond seed noise. The patchiness metrics are still not one thing: the term moves Moran's I only. That's why the brief reports each metric separately, with no combined score.
+### Finals on arm C: two seeds (done 2026-12-01)
+
+Seeds 0 and 1 with the same options, against arm C's two seeds (`uv run python -m scripts.summarize_runs runs/C-uni2h-448-sample-s*/* runs/DC-uni2h-448-sample-a0p01-b0-mglob-clip-s*/*`). Mean ± SD over seeds:
+
+| Readout | Arm | val MSE | Strong share | Island count | Island size | Moran's I | Proximity | Within-case r |
+|---|---|---|---|---|---|---|---|---|
+| Epochs 3–10 | C (2 seeds) | 0.0296 ± 0.0010 | 0.047 ± 0.001 | 0.453 ± 0.010 | 6.06 ± 0.06 | 0.176 ± 0.009 | 0.087 ± 0.002 | 0.285 ± 0.004 |
+| Epochs 3–10 | D on C (2 seeds) | 0.0291 ± 0.0009 | 0.047 ± 0.002 | 0.446 ± 0.013 | 5.89 ± 0.19 | **0.154 ± 0.004** | 0.085 ± 0.002 | 0.298 ± 0.007 |
+| Best epoch | C (2 seeds) | 0.0183 ± 0.0004 | 0.031 ± 0.004 | 0.392 ± 0.034 | 4.66 ± 0.30 | 0.170 ± 0.027 | 0.065 ± 0.005 | 0.309 ± 0.018 |
+| Best epoch | D on C (2 seeds) | **0.0166 ± 0.0001** | 0.030 ± 0.002 | 0.422 ± 0.022 | 4.58 ± 0.06 | 0.146 ± 0.009 | 0.067 ± 0.003 | 0.352 ± 0.011 |
+
+- **Epochs 3–10:** Moran's I error falls by 0.022, from 0.176 to 0.154. Both arm D seeds (0.151, 0.157) are below both arm C seeds (0.170, 0.182). Val MSE, strong share, island count and proximity barely move. Island size improves slightly, 5.89 against 6.06.
+- **Best epoch:** arm D on C has the lowest val MSE of any arm (0.0166) and the highest within-case r (0.35). Its Moran's I is 0.146 against 0.170, though arm C's two seeds spread widely here (0.150 and 0.189).
+- **Both encoders agree:** the term lowers Moran's I error by 0.015 on A and 0.022 on C, with no clear cost elsewhere.
+- **Caveats:**
+  - Arm C has only two seeds per side, so its SDs are rough.
+  - The best epochs fall at the same epochs as arm C's (4 and 7), so the best-epoch MSE gain may partly be luck in where the dips fall.
+  - Arm D on C stopped after epochs 10 and 12. Seed 0 billed 9.3 h on SageMaker, and seed 1 ran 10.6 h on EC2 (01:12 to 11:47 UTC).
+
+**Reading for the report.** A loss aimed directly at a spatial statistic moves that statistic. On one seed it looked like a trade against island count. With three seeds on arm A and two on arm C, Moran's I improves on both encoders, and nothing else changes beyond seed noise. The patchiness metrics are still not one thing: the term moves Moran's I only. That's why the brief reports each metric separately, with no combined score.
 
 ## 5. Smaller findings
 
