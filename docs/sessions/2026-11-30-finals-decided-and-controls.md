@@ -19,7 +19,12 @@ The report is due Fri 2026-12-04. Today's goals: pull the latest results, decide
   - **Shuffled label:** every model's error against its own tile is below its error against another tile from the same case, on every metric. Island size: A 5.04 vs 9.11, B 5.73 vs 9.03, C 4.66 vs 8.71. Moran's I: A 0.177 vs 0.206, C 0.170 vs 0.203. The gap is smallest on Moran's I and island count.
   - **Threshold:** at cutoffs 0.15, 0.2 and 0.25, C ≤ A < B on all four strong-cutoff metrics.
   - **Pathologist order:** Spearman's rho over the 6 val cases is 0.169 ± 0.151 for A, 0.333 ± 0.119 for B and 0.486 ± 0.146 for C. The real maps' own rho is only 0.588: wsi013 is 3+, but the 2+ and 1+ cases' mean DAB doesn't follow their scores. The score floors' rho is 0.985 and 0.883, since they are given the score.
-- Not run: any training, any AWS job, the controls on epochs 3 to 10 (they need saved predictions per epoch, and only the best epoch is saved), and anything on test.
+- Spend so far (Cost Explorer, through about 11/29): $43.07 of usage, all covered by credits; SageMaker $38.67, EC2 $3.88, the rest $0.52. Tonight's runs should add roughly $20 to $35 (estimated at the brief's prices).
+- Launched at 23:32 UTC, after Suraj ran `aws login`, all from commit `3a0fcd1`:
+  - SageMaker: `DC-uni2h-448-sample-a0p01-b0-mglob-clip-s0-20261130-233231` (`--max-hours 20`). Training at 3.24 s per step, as for the earlier arm C runs.
+  - EC2: `i-091975e12500522f9` (`--max-hours 23`), queue of arm A s1, arm A s2 and arm C s1, with the same options. The first launch found no g6.xlarge capacity in any zone; the retry 3 minutes later worked. Arm A s1 reached epoch 6 by 00:06 UTC, at 247 s of training per epoch.
+  - Training output is in each run's `train.log` in S3, not in the instance log `ec2/<id>.log`.
+- Not run: the controls on epochs 3 to 10 (they need saved predictions per epoch, and only the best epoch is saved), and anything on test.
 
 ## Decisions made
 
@@ -38,6 +43,6 @@ Suraj, 2026-11-30:
 
 ## Next steps
 
-1. Suraj runs `aws login --profile her2`. Then launch: arm C s0 on SageMaker (`--max-hours 20`), and on EC2 a queue of arm A s1, arm A s2 and arm C s1.
+1. Watch the finals. Arm C s0 turns its Moran term on at epoch 3, about 1¾ h in; it is the first arm C run with the term. The arm C runs should end Tue 12/1, by midday to evening.
 2. While those run: report draft and figures from the existing runs.
 3. At the freeze: `scripts.predict --final` and `score_predictions` / `score_controls --split test --final` for every arm.
