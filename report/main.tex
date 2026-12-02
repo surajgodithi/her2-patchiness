@@ -1,0 +1,254 @@
+\documentclass{article}
+
+% CS230 project report template, built on the official NeurIPS 2026 style file.
+% Keep the [final] option: it prints the author block and omits line numbers.
+% natbib is loaded by the style file; this makes citations numeric, e.g. [1, 2].
+% Remove the next line for author-year citations, e.g. (Vaswani et al., 2017).
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[final,nonatbib]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}       % figures
+% Page limit for the main content, used in the text below. Update it here only.
+\newcommand{\pagelimit}{5}
+
+\usepackage{amsmath}        % equations in Methods
+
+\title{Does Spatially Aware Training Preserve HER2 Patchiness in H\&E-to-HER2 Prediction?}
+
+% Use \And between authors to let LaTeX decide where to break the line, and
+% \AND to force a line break at that point.
+\author{%
+  Suraj Godithi \\
+  \texttt{surajg@stanford.edu} \\
+  \And
+  Tuhin Chatterjee \\
+  \texttt{tuhinc@stanford.edu} \\
+  %% examples of more authors
+  %% \And
+  %% Third Author \\
+  %% \texttt{email} \\
+  %% \AND
+  %% Fourth Author \\
+  %% \texttt{email} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The abstract should consist of \textbf{1 paragraph} describing the motivation for your paper and a high-level explanation of the methodology you used/results obtained.
+\end{abstract}
+
+\section{Introduction}
+Reports are limited to \pagelimit~pages, excluding references, contributions, the appendix, and the AI Disclosure section.
+
+A typical introduction often has the following paragraphs.
+\begin{itemize}
+    \item Explain the problem and why it is important (motivation).
+    \item Why existing methods are not sufficient for this problem, or why it is not well-addressed by existing techniques. Give some background if necessary.
+    \item The core insight or idea of your method, and how it may address this problem.
+    \item Highlight of your main results.
+\end{itemize}
+
+Be very explicit when describing the problem or your method: “The input to our algorithm is an {image, text prompt, audio clip, patient record, video, etc.}.
+We then use a {CNN, transformer, diffusion model, graph neural network, etc.} to output a predicted {label, caption, segmentation mask, next action, etc.}.”
+This is very important since different teams have different inputs/outputs spanning different application domains.
+Being explicit about this makes it easier for readers.
+If you are using your project for multiple classes, add a paragraph explaining which components of the project were used for each class.
+
+\section{Related work}
+You should find existing papers, group them into categories based on their approaches, and discuss their strengths and weaknesses, as well as how they are similar to and differ from your work.
+In your opinion, which approaches were clever/good?
+What is the state-of-the-art?
+Do most people perform the task by hand?
+Include previous attempts by others at your problem, previous technical methods, or previous learning algorithms.
+Cite papers with \verb+\cite+, e.g. ResNet \cite{he2016deep} or the Transformer \cite{vaswani2017attention}; the entries live in \texttt{references.bib}.
+
+% Dataset, Methods and Section 5.1 drafted 2026-12-01 from docs/report-material.md
+% (section 1) and docs/project-brief.md. Notes for the authors:
+% - Over the page budget is likely; cut first the floors' details, the compute
+%   sentence, and the Moran's I formula (move to the appendix).
+% - Section 5.1's last sentence says test was scored once; true only after
+%   Suraj scores it (as of 2026-12-01 test is predicted, not scored).
+% - The registration reason for 16 micron squares is Claude's framing, not in
+%   the brief; keep it only if you agree.
+% - The decoder's parameter count per arm is not in the material; add it if
+%   the report claims "similar size".
+% - New bib entries were checked against the proposal's references where it
+%   has them (Kapil, HER2match, UNI2-h, Klemmer); the others are standard
+%   citations to double-check.
+
+\section{Dataset}
+\label{sec:dataset}
+We use HER2match \cite{klockner2025gans,her2match2025zenodo}, public on Zenodo under CC BY-NC-SA 4.0.
+It has 17 breast cancer cases, each a single section stained first with H\&E and then with HER2 immunohistochemistry (IHC), scanned at 0.25\,\textmu m per pixel, registered and cut into 21,172 tile pairs of $1024 \times 1024$\,px, with a pathologist HER2 score per case (0 in 6 cases, 1+ in 4, 2+ in 3 and 3+ in 4).
+We keep the dataset's official split, which is by case: 6 training, 6 validation and 5 test cases (11,610, 3,582 and 5,980 tiles).
+Every HER2 score appears in each set, but validation and test each have only one 3+ case.
+Cases are weighted equally in training and in every metric, since tiles per case range from 180 to 4,191.
+
+\paragraph{Target.}
+We predict a coarse HER2 stain map, not an IHC image.
+From the central 896\,px of each IHC tile we take the DAB (HER2) channel by colour deconvolution with the fixed stain vectors of \citet{ruifrok2001quantification}, the same for every case, as optical density ($\log_{10}$).
+We average it over 16\,\textmu m squares, giving a $14 \times 14$ grid per tile; this grid is the model's output.
+The coarse grid tolerates small registration errors between the two stains while still resolving strong and weak regions.
+
+\paragraph{Tissue mask.}
+A pixel of the H\&E tile is tissue if its optical density (mean over R, G and B, $\log_{10}$) is above 0.03, and a square is tissue if at least half its pixels are.
+Glass squares are never scored or penalised, and tiles with fewer than 40 tissue squares are dropped, leaving 21,151 tiles.
+We do not separate tumour from non-tumour tissue: the target is the stain over all tissue squares.
+
+\paragraph{Input and augmentation.}
+The input is the central 896\,px of the H\&E tile, downsampled to 448\,px (0.5\,\textmu m per pixel), so input and target cover the same area; a 224\,px version (1.0\,\textmu m per pixel) is used for a resolution comparison.
+Augmentation is flips and $90^\circ$ rotations only, applied to the image and its maps together.
+
+\paragraph{Pretrained encoders.}
+Two encoders are ImageNet-pretrained ResNet-50s \cite{he2016deep}.
+The third is UNI2-h \cite{uni2h2025,chen2024uni}, a vision transformer pretrained by self-supervision on a large collection of histology images.
+
+\section{Methods}
+\label{sec:methods}
+
+\paragraph{Models.}
+Every model shares one U-Net style decoder \cite{ronneberger2015unet} of width 128 that takes encoder features at strides 8, 16 and 32 and outputs the $14 \times 14$ map $\hat{y}$.
+Arm~A fine-tunes the ResNet-50 end to end; arm~B freezes it and trains only the decoder; arm~C freezes UNI2-h.
+For arm~C, UNI2-h's final token grid is resampled to the sizes of the ResNet's three feature maps so the same decoder fits unchanged; these three inputs therefore carry no extra multi-scale information.
+Arms A, B and C train with mean squared error (MSE) over tissue squares only, and are the controls for arm~D, which retrains a baseline (A and C) with the patchiness loss below.
+
+\paragraph{Patchiness loss.}
+Arm~D adds a term that compares the spatial pattern of the predicted and real maps of each tile:
+\begin{equation}
+\mathcal{L} = \mathrm{MSE}(\hat{y}, y) + a\,\bigl|I(\hat{y}_+) - I(y)\bigr| + b\,\mathcal{L}_{\text{stats}}(\hat{y}_+, y),
+\label{eq:loss}
+\end{equation}
+where $\hat{y}_+ = \max(\hat{y}, 0)$, and $I$ is the tile's global Moran's I \cite{moran1950notes}, a measure of spatial autocorrelation: whether high values sit next to high values.
+For a tile with tissue squares $T$, let $z_i = x_i - \bar{x}$ be each square's deviation from the tile's tissue mean and $\ell_i$ the mean of $z_j$ over the tissue squares among its 8 neighbours (row-standardized queen weights). Then
+\begin{equation}
+I(x) = \frac{\frac{1}{|N|}\sum_{i \in N} z_i\,\ell_i}{\frac{1}{|T|}\sum_{i \in T} z_i^2 + \varepsilon},
+\label{eq:moran}
+\end{equation}
+where $N \subseteq T$ are the tissue squares with at least one tissue neighbour and $\varepsilon = (0.0075/3)^2 \approx 6.3 \times 10^{-6}$, so a constant map has $I = 0$.
+$I$ is a ratio of quadratic forms in the map, so it is differentiable, and $\varepsilon$ keeps it finite on near-constant maps.
+A real map is \emph{flat} if the standard deviation of its DAB over tissue squares is below 0.0075 (about the 99th percentile for HER2 0 training tiles); on flat tiles the Moran term is dropped.
+$\mathcal{L}_{\text{stats}}$ is the L1 difference in local mean and local standard deviation over a $5 \times 5$ window of tissue squares.
+The pattern terms see the clipped output $\hat{y}_+$, as scoring does, while MSE sees the raw output and anchors its level.
+Similar auxiliary spatial-statistics losses have been used for geographic data \cite{klemmer2021auxiliary}.
+
+This is the second form of the loss we tried.
+The first compared \emph{local} Moran's I \cite{anselin1995lisa} square by square on the raw output; it made the Moran's I metric worse, and Section~\ref{sec:experiments} explains why.
+
+\paragraph{Optimisation.}
+All arms use AdamW \cite{loshchilov2019decoupled}, which applies weight decay directly to the weights rather than through the gradient as Adam \cite{kingma2015adam} with L2 regularisation does.
+Each batch is built by drawing a case uniformly at random and then a tile within it, so every case is seen equally often whatever its size.
+Arm~D trains with MSE alone for its first 2 epochs before the pattern term is switched on.
+
+\section{Experiments and Results}
+\label{sec:experiments}
+
+\subsection{Experimental setup}
+
+\paragraph{Training.}
+Learning rate $10^{-4}$, weight decay $10^{-4}$, batch size 16, up to 20 epochs.
+The output is unbounded in training and clipped at 0 before scoring, since real DAB is never below 0.
+After each epoch we score the validation set; the kept checkpoint is the epoch with the lowest validation MSE, and training stops after 5 epochs without improvement, but never before epoch 10.
+Validation MSE is dominated by its single 3+ case, so the best epoch is the low point of a noisy curve; we therefore report every validation number both at the best epoch and as the mean over epochs 3 to 10, which every run reaches.
+We report mean $\pm$ SD over random seeds: 4 for arm~A at 448\,px, 3 for arm~B and for the 224\,px runs, and 2 for arm~C, which is limited by its cost.
+Each run used one NVIDIA L4 GPU (24\,GB) on AWS; an epoch took about 4.6 minutes for arm~A, 2 for arm~B and 53 for arm~C, whose frozen encoder runs on every batch.
+
+\paragraph{Choosing $a$ and $b$.}
+The weights were set on validation by a grid on arm~A (448\,px, one seed), read as the mean over epochs 3 to 10.
+A run \emph{wins} a patchiness metric if its error is below arm~A's mean by more than arm~A's seed SD, and is excluded if its validation MSE is more than 10\% above arm~A's.
+A first stage varied one weight at a time ($a \in \{0.003, 0.01, 0.03, 0.1\}$ with $b = 0$, and $b \in \{0.03, 0.1, 0.3, 1\}$ with $a = 0$); no $b$-only run won any metric, so $b = 0$ and the planned stage combining $a$ and $b$ was not run.
+The final Moran term (Eq.~\ref{eq:loss}) was then run at the same four values of $a$.
+Our pre-set rule, most wins and then lowest Moran's I error, would have picked $a = 0.1$; after seeing the grid we chose $a = 0.01$ instead, because $a = 0.1$ was also worse than arm~A on island size and proximity, while $a = 0.01$ was worse on island count only.
+With $a = 0.01$ and $b = 0$, arm~D was trained on arm~A with three seeds and on arm~C with two.
+
+\paragraph{Metrics.}
+Our headline is how well a predicted map keeps the real map's spatial pattern.
+A square is \emph{strong} if its DAB is at least 0.2, the low point between the background and 3+ peaks of the training DAB histogram.
+On each tile we compute, for the predicted and the real map:
+the share of tissue squares that are strong;
+the number of islands, 8-connected groups of at least 2 strong squares (glass breaks an island);
+their mean size;
+Moran's I (Eq.~\ref{eq:moran}), skipping tiles whose real map is flat;
+and a proximity score adapted from \citet{kapil2024her2}, the share of weak tissue squares within 2 squares of a strong one.
+Each metric's error is the absolute difference between predicted and real, averaged over a case's tiles and then over cases; each is reported on its own, with no combined score.
+We also report MSE and within-case correlation, Pearson's $r$ between predicted and real DAB over a case's pooled tissue squares, averaged over cases.
+
+\paragraph{Floors.}
+A model should beat predictors that use no image features.
+We fit three floors on training cases: the training-mean DAB of cases with the same HER2 score; each case's true mean DAB; and a curve from each square's hematoxylin density (from unmixing the H\&E tile) to DAB, scaled to the HER2 score's training mean.
+These floors are given the HER2 score or the true case mean, which the models never see, so we judge them on the patchiness metrics and report MSE beside them.
+
+\paragraph{Controls.}
+Three checks use saved predictions only:
+scoring each prediction against the real map of a random other tile from the same case (a model that learned only case-level staining would do equally well);
+re-scoring with strong cutoffs of 0.15 and 0.25;
+and Spearman's $\rho$ between each case's mean predicted DAB and its HER2 score.
+All choices were made on validation; every model was then frozen, and the test cases were predicted and scored once.
+
+% ---- Results below: still the template's guidance ----
+
+Present your main results, both quantitative and qualitative, using tables, plots, and/or visualizations.
+Discuss each figure and table in the text, and ensure labels and legends are readable.
+
+Analyze your results: how does your method compare with the baselines, where does it succeed or fail, and why?
+Discuss unexpected findings, any signs of overfitting or underfitting, and limitations that affect your conclusions.
+
+\section{Conclusion, Future Work and Code}
+Summarize your report and reiterate key points.
+Which algorithms were the highest-performing?
+Why do you think that some algorithms worked better than others?
+For future work, if you had more time, more team members, or more computational resources, what would you explore?
+
+Code is available at: \{github link\}.
+
+\section{Contributions}
+The contributions section does not count toward the page limit.
+This section should describe what each team member worked on and contributed to the project.
+If you did this work in collaboration with someone outside the team, or if someone else (such as another professor) advised you on this work, acknowledge their contributions here as well.
+
+
+\section{AI Disclosure}
+This section does not count toward the page limit.
+If you use AI tools, include a brief AI Disclosure section at the end of your report.
+List the tool(s) used and briefly describe how they were used.
+
+\paragraph{Permitted uses.}
+AI tools may be used for coding and debugging; literature search and research assistance; brainstorming and outlining; improving grammar, clarity, organization, and style; and technical explanations and troubleshooting.
+
+\paragraph{Original work.}
+AI tools should assist rather than replace your authorship.
+They must not be used to generate the report in its entirety.
+The core analysis, interpretation of results, and conclusions must reflect your team's own work and understanding.
+
+\section*{References}
+% The list below is generated by BibTeX from references.bib; run
+% "latexmk -pdf main.tex" (or pdflatex, bibtex, pdflatex, pdflatex).
+\renewcommand{\bibsection}{}   % the "References" heading is already typeset above
+\medskip
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\appendix
+\section{Appendix}
+\label{sec:appendix}
+Optional.
+Extended proofs, additional figures, and full hyperparameter tables go here.
+The appendix does not count toward the page limit, but graders are not required to read it.
+
+\end{document}
