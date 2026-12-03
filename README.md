@@ -15,6 +15,8 @@ From an H&E tile, an encoder with a convolutional decoder predicts a 14 × 14 ma
 
 **Short answer:** on validation, the Moran's I loss lowered Moran's I error and left the other patchiness metrics within seed variation. On the five held-out test cases, scored once, it did not beat the baselines on most metrics, no model beat any floor on MSE, and the result is dominated by one HER2-0 case and one 3+ case. Frozen UNI2-h was the strongest encoder on validation and test.
 
+**Full report:** for the complete method, results, figures and discussion, see the final report, [`report/her2-patchiness-report.pdf`](report/her2-patchiness-report.pdf).
+
 ## Contents
 
 - [Method in brief](#method-in-brief)
@@ -43,7 +45,7 @@ From an H&E tile, an encoder with a convolutional decoder predicts a 14 × 14 ma
 
 **Training.** AdamW, learning rate 1e-4, weight decay 1e-4, batch size 16, at most 20 epochs, cases sampled equally, flips and 90° rotations only. Training stops after 5 epochs without a new best validation MSE, never before epoch 10, and keeps the best-MSE checkpoint. Predictions are clipped at 0 before scoring. The models never see the HER2 score.
 
-**Patchiness loss (arm D).** `MSE(ŷ, y) + a · |I(ŷ⁺) − I(y)| + b · S(ŷ⁺, y)`, where `I` is each tile's global Moran's I over its tissue squares (queen neighbours, row-standardised), `ŷ⁺` is the output clipped at 0, and `S` compares local mean and spread in a 5 × 5 window. The Moran term is dropped on tiles whose real map is flat. The first two epochs are MSE only. The final setting is **a = 0.01, b = 0**, chosen by a grid on arm A against arm A's four seeds. A first version that compared local Moran's I square by square made Moran's I error worse; the report explains why.
+**Patchiness loss (arm D).** `MSE(ŷ, y) + a · |I(ŷ⁺) − I(y)| + b · S(ŷ⁺, y)`, where `I` is each tile's global Moran's I over its tissue squares (queen neighbours, row-standardised), `ŷ⁺` is the output clipped at 0, and `S` compares local mean and spread in a 5 × 5 window. The Moran term is dropped on tiles whose real map is flat. The first two epochs are MSE only. The final setting is **a = 0.01, b = 0**, chosen by a grid on arm A against arm A's four seeds. A first version that compared local Moran's I square by square made Moran's I error worse; the [report](report/her2-patchiness-report.pdf) explains why.
 
 **Metrics.** Five patchiness metrics per tile, each scored as the absolute difference between predicted and real maps, averaged over tiles in a case and then over cases:
 
@@ -147,7 +149,7 @@ scripts/            command-line entry points (run with `uv run python -m script
 tests/              unit tests (190, about 6 seconds)
 results/            the one test scoring, as printed
 figures/            the report's figures
-report/             early LaTeX draft of the report (template, Dataset and Methods)
+report/             the final report (PDF)
 plans/              the plan to the final report and the code plans it produced
 ```
 

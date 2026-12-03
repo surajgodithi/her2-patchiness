@@ -5,3 +5,5 @@ __pycache__/
 runs/
 docs/
 CLAUDE.md
+report/*
+!report/her2-patchiness-report.pdf
