@@ -1,6 +1,10 @@
 # Does Spatially Aware Training Preserve HER2 Patchiness in H&E-to-HER2 Prediction?
 
-**Suraj Godithi and Tuhin Chatterjee** · Stanford CS 230 (Deep Learning) final project, December 2026
+## Authors
+
+Suraj Godithi and Tuhin Chatterjee
+
+## Overview
 
 HER2 staining in breast tumors is patchy, and the pattern of strong and weak regions matters (for example, for the bystander effect of antibody-drug conjugates). Published H&E-to-HER2 models are mostly judged on image quality. We ask two questions:
 
@@ -20,7 +24,7 @@ From an H&E tile, an encoder with a convolutional decoder predicts a 14 × 14 ma
 - [Reproducing the results](#reproducing-the-results)
 - [Training on AWS](#training-on-aws)
 - [Limitations](#limitations)
-- [Citation, data licence and acknowledgements](#citation-data-licence-and-acknowledgements)
+- [Data source and licence](#data-source-and-licence)
 
 ## Method in brief
 
@@ -273,25 +277,11 @@ Arm C jobs get only the name of an AWS Secrets Manager secret holding the Huggin
 - **The final loss weight was chosen after seeing the grid.** We set aside the preset tie-break rule, which picked a = 0.1, because that weight was worse than arm A on island count, island size and proximity. Combining the Moran term with the local-statistics term (b > 0) was not run.
 - **Validation is a poor guide.** Best-epoch validation numbers flatter every arm, since validation MSE is noisy and mostly wsi013. The report gives both the best epoch and the mean of epochs 3 to 10.
 
-## Citation, data licence and acknowledgements
+## Data source and licence
 
-If you use this code, please cite the report:
+The data is the HER2match dataset by Klöckner et al.:
 
-```bibtex
-@misc{godithi2026her2patchiness,
-  title  = {Does Spatially Aware Training Preserve {HER2} Patchiness in {H\&E}-to-{HER2} Prediction?},
-  author = {Godithi, Suraj and Chatterjee, Tuhin},
-  year   = {2026},
-  note   = {Stanford CS 230 final project},
-  url    = {https://github.com/surajgodithi/her2-patchiness}
-}
-```
+- P. Klöckner et al. *HER2match tiles + WSI.* Zenodo, 2025. doi:[10.5281/zenodo.15797050](https://doi.org/10.5281/zenodo.15797050).
+- P. Klöckner et al. *GANs vs. diffusion models for virtual staining with the HER2match dataset.* arXiv:2506.18484, 2025.
 
-**Data.** HER2match is by Klöckner et al. and is licensed CC BY-NC-SA 4.0 (Zenodo, doi:[10.5281/zenodo.15797050](https://doi.org/10.5281/zenodo.15797050)). It is not redistributed here, and any use of it must follow that licence. **UNI2-h** is by the Mahmood Lab and is used under its own terms on Hugging Face.
-
-**Contributions.** We planned the project and made every decision together.
-
-- Suraj Godithi built the DAB labels, tissue masks, floors, patchiness metrics and controls; added the global Moran form and the clipped input to the loss; and ran every training job on AWS.
-- Tuhin Chatterjee built the data loader, the ResNet model and training script, the UNI2-h arm, the first patchiness loss with arm D, and within-case correlation; added run-settings logging and loss-term measurement; proposed how a and b were chosen and how arm D runs are named; and drafted the report.
-
-**AI disclosure.** We used Claude Code in this repository for coding, debugging and documentation, including this README. Every number comes from the repository's logs and result files.
+It is licensed CC BY-NC-SA 4.0. It is not redistributed here, and any use of it must follow that licence. UNI2-h is by the Mahmood Lab and is used under its own terms on [Hugging Face](https://huggingface.co/MahmoodLab/UNI2-h).
