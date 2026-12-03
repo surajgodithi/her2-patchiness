@@ -150,7 +150,6 @@ tests/              unit tests (190, about 6 seconds)
 results/            the one test scoring, as printed
 figures/            the report's figures
 report/             the final report (PDF)
-plans/              the plan to the final report and the code plans it produced
 ```
 
 ## Setup

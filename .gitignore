@@ -7,3 +7,4 @@ docs/
 CLAUDE.md
 report/*
 !report/her2-patchiness-report.pdf
+plans/
